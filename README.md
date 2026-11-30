@@ -211,6 +211,7 @@ ingest doesn't pay the ~80MB cold-start.
 
 ## Status
 
+- **v0.1.2** — Packaging refresh: republish the README so the PyPI page matches main. No code changes.
 - **v0.1.1** — Packaging refresh: PyPI page now matches the current README (sponsor block). No code changes.
 - **v0.1.0** — Library + CLI + MCP server + Claude Code skill scaffold.
   End-to-end ingest → search → brief works against a real LLM key.
