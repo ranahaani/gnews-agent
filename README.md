@@ -31,7 +31,7 @@ Optional extras:
 pip install "gnews-agent[openai]"     # OpenAI embedding backend
 pip install "gnews-agent[fulltext]"   # full-article extraction via trafilatura
 pip install "gnews-agent[lance]"      # LanceDB vector backend
-pip install "gnews-agent[qdrant]"     # Qdrant server backend
+pip install "gnews-agent[qdrant]"     # Qdrant vector backend (server or embedded)
 pip install "gnews-agent[evals]"      # DeepEval + Langfuse (v2)
 ```
 
@@ -162,21 +162,26 @@ memory = NewsMemory(config=cfg)
 |---|---|---|---|---|
 | ChromaDB | `"chroma"` (default) | `pip install gnews-agent` | embedded, no server | shipped |
 | LanceDB | `"lance"` | `pip install "gnews-agent[lance]"` | embedded, no server | shipped |
-| Qdrant | `"qdrant"` | `pip install "gnews-agent[qdrant]"` | server | not implemented yet |
+| Qdrant | `"qdrant"` | `pip install "gnews-agent[qdrant]"` | server (`qdrant_url=`) or embedded local mode | shipped |
 
 ```python
 from pathlib import Path
 
 memory = NewsMemory(vector_backend="lance", vector_path=Path.home() / ".gnews_agent" / "lance")
+memory = NewsMemory(vector_backend="qdrant", qdrant_url="http://localhost:6333")  # Qdrant server
+memory = NewsMemory(vector_backend="qdrant", vector_path=Path.home() / ".gnews_agent" / "qdrant")  # embedded
 ```
 
-Both shipped backends use the same `VectorStore` contract (upsert, query,
+All three backends use the same `VectorStore` contract (upsert, query,
 count, delete), the same metadata filters, and the same score scale
 (`2*cos - 1`), so `vector_weak_threshold` and search results carry over.
 On the 60-article frozen eval corpus both return identical rankings
 (`python -m gnews_agent.evals.backend_parity`). LanceDB does exact
 (flat) search with no ANN index; that corpus is too small to say anything
 about either backend at scale. Use a separate `vector_path` per backend.
+Qdrant passes the same contract tests in embedded local mode
+(`tests/test_vector_backends.py`); its embedded mode locks the directory, so
+only one process can open it at a time — use a Qdrant server for shared access.
 
 ## Configuration
 

@@ -1,14 +1,16 @@
 """VectorStore contract tests run against every real embedded backend.
 
 Each parametrised backend gets a fresh on-disk store under ``tmp_path``; no
-fakes, no network. The LanceDB param is skipped when the ``lance`` extra is
-not installed.
+fakes, no network. Qdrant runs in embedded local mode. The LanceDB and Qdrant
+params are skipped when their extras are not installed; the Qdrant server
+test is ``integration`` and also needs ``GNEWS_QDRANT_TEST_URL``.
 """
 from __future__ import annotations
 
 import datetime as _dt
 import importlib.util
 import math
+import os
 
 import pytest
 
@@ -22,9 +24,12 @@ from tests.test_fetcher import FakeGNews
 
 LANCE_MISSING = importlib.util.find_spec("lancedb") is None
 LANCE_SKIP_REASON = 'lancedb not installed; install with pip install "gnews-agent[lance]"'
+QDRANT_MISSING = importlib.util.find_spec("qdrant_client") is None
+QDRANT_SKIP_REASON = 'qdrant-client not installed; install with pip install "gnews-agent[qdrant]"'
 BACKENDS = [
     "chroma",
     pytest.param("lance", marks=pytest.mark.skipif(LANCE_MISSING, reason=LANCE_SKIP_REASON)),
+    pytest.param("qdrant", marks=pytest.mark.skipif(QDRANT_MISSING, reason=QDRANT_SKIP_REASON)),
 ]
 DIM = 4
 MODEL = "contract-embed"
@@ -137,20 +142,26 @@ class TestVectorStoreContract:
             _open(backend, path, model="other-embed")
 
 
-@pytest.mark.skipif(LANCE_MISSING, reason=LANCE_SKIP_REASON)
-def test_lance_reopen_with_other_dim_is_refused(tmp_path):
-    _open("lance", tmp_path).upsert(1, _unit(1, 0, 0, 0), _meta())
+EMBEDDED_EXTRA_BACKENDS = [
+    pytest.param("lance", marks=pytest.mark.skipif(LANCE_MISSING, reason=LANCE_SKIP_REASON)),
+    pytest.param("qdrant", marks=pytest.mark.skipif(QDRANT_MISSING, reason=QDRANT_SKIP_REASON)),
+]
+
+
+@pytest.mark.parametrize("backend", EMBEDDED_EXTRA_BACKENDS)
+def test_reopen_with_other_dim_is_refused(backend, tmp_path):
+    _open(backend, tmp_path).upsert(1, _unit(1, 0, 0, 0), _meta())
     with pytest.raises(EmbeddingDimMismatchError, match="embed_dim"):
-        _open("lance", tmp_path, dim=DIM + 1)
+        _open(backend, tmp_path, dim=DIM + 1)
 
 
-@pytest.mark.skipif(LANCE_MISSING, reason=LANCE_SKIP_REASON)
+@pytest.mark.parametrize("backend", EMBEDDED_EXTRA_BACKENDS)
 @pytest.mark.parametrize(
     "where",
     [{"country": "US", "language": "en"}, {"url; DROP": "x"}, {"country": {"$ne": "US"}}],
 )
-def test_lance_rejects_unsupported_where(tmp_path, where):
-    store = _open("lance", tmp_path)
+def test_rejects_unsupported_where(backend, tmp_path, where):
+    store = _open(backend, tmp_path)
     with pytest.raises(ValueError):
         store.query(_unit(1, 0, 0, 0), k=1, where=where)
 
@@ -164,19 +175,49 @@ def test_lance_filter_escapes_quotes(tmp_path):
     assert [h.article_id for h in hits] == [1]
 
 
-def test_lance_import_error_points_to_extra(monkeypatch, tmp_path):
+@pytest.mark.parametrize(("backend", "module"), [("lance", "lancedb"), ("qdrant", "qdrant_client")])
+def test_import_error_points_to_extra(monkeypatch, tmp_path, backend, module):
     import builtins
 
     real_import = builtins.__import__
 
     def blocked(name, *args, **kwargs):
-        if name == "lancedb":
-            raise ImportError("No module named 'lancedb'")
+        if name == module:
+            raise ImportError(f"No module named {module!r}")
         return real_import(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", blocked)
-    with pytest.raises(ImportError, match=r'pip install "gnews-agent\[lance\]"'):
-        _open("lance", tmp_path)
+    with pytest.raises(ImportError, match=rf'pip install "gnews-agent\[{backend}\]"'):
+        _open(backend, tmp_path)
+
+
+@pytest.mark.integration
+@pytest.mark.skipif(QDRANT_MISSING, reason=QDRANT_SKIP_REASON)
+@pytest.mark.skipif(
+    not os.environ.get("GNEWS_QDRANT_TEST_URL"),
+    reason="set GNEWS_QDRANT_TEST_URL (e.g. http://localhost:6333) to run against a Qdrant server",
+)
+def test_qdrant_server_mode_round_trip(monkeypatch, tmp_path):
+    import uuid
+
+    from qdrant_client import QdrantClient
+
+    from gnews_agent.storage.backends.qdrant import QdrantVectorStore
+
+    url = os.environ["GNEWS_QDRANT_TEST_URL"]
+    collection = f"gnews_contract_{uuid.uuid4().hex}"
+    monkeypatch.setattr(QdrantVectorStore, "collection_name", collection)
+    store = make_vector_store(
+        "qdrant", persist_path=str(tmp_path), embed_model=MODEL, embed_dim=DIM, qdrant_url=url
+    )
+    try:
+        store.upsert(1, _unit(1, 0, 0, 0), _meta("US"))
+        store.upsert(2, _unit(1, 0.1, 0, 0), _meta("GB"))
+        hits = store.query(_unit(1, 0, 0, 0), k=5, where={"country": "GB"})
+        assert [h.article_id for h in hits] == [2]
+        assert not any(tmp_path.iterdir())
+    finally:
+        QdrantClient(url=url).delete_collection(collection)
 
 
 def _corpus_items() -> list[dict]:
@@ -193,14 +234,14 @@ def _corpus_items() -> list[dict]:
     ]
 
 
-@pytest.mark.skipif(LANCE_MISSING, reason=LANCE_SKIP_REASON)
-def test_news_memory_lance_ingest_then_hybrid_search(tmp_path):
+@pytest.mark.parametrize("backend", EMBEDDED_EXTRA_BACKENDS)
+def test_news_memory_ingest_then_hybrid_search(backend, tmp_path):
     corpus = load_corpus()
     memory = NewsMemory(
         config=NewsMemoryConfig(
             db_path=tmp_path / "news.db",
-            vector_path=tmp_path / "lance",
-            vector_backend="lance",
+            vector_path=tmp_path / backend,
+            vector_backend=backend,
             embed_model="fake-embed",
             embed_dim=8,
             vector_weak_threshold=float("-inf"),

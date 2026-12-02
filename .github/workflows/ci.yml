@@ -23,10 +23,10 @@ jobs:
           python-version: ${{ matrix.python-version }}
           cache: pip
 
-      - name: Install package + dev, evals and lance extras
+      - name: Install package + dev, evals, lance and qdrant extras
         run: |
           python -m pip install --upgrade pip
-          pip install -e ".[dev,evals,lance]"
+          pip install -e ".[dev,evals,lance,qdrant]"
 
       - name: Lint
         run: ruff check gnews_agent mcp_server tests

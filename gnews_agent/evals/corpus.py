@@ -76,6 +76,7 @@ def build_memory(
         persist_path=str(config.vector_path),
         embed_model=embedder.embed_model,
         embed_dim=embedder.embed_dim,
+        qdrant_url=config.qdrant_url,
     )
 
     articles = rebase_dates(load_corpus(), today)

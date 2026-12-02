@@ -41,7 +41,7 @@ dependencies = [
 openai   = ["openai>=1.0"]
 fulltext = ["trafilatura>=1.6", "lxml_html_clean>=0.3"]
 lance    = ["lancedb>=0.6"]
-qdrant   = ["qdrant-client>=1.9"]
+qdrant   = ["qdrant-client>=1.16"]
 evals    = ["deepeval>=1.0", "langfuse>=2.0"]
 all      = ["gnews-agent[openai,fulltext,lance]"]
 dev      = [

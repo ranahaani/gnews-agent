@@ -1,8 +1,8 @@
 """Backend-agnostic vector store contract.
 
-Backends: ``backends/chroma.py`` (default) and ``backends/lance.py``
-(``gnews-agent[lance]``, embedded). Qdrant slots in behind the same protocol
-later via its optional extra.
+Backends: ``backends/chroma.py`` (default), ``backends/lance.py``
+(``gnews-agent[lance]``, embedded) and ``backends/qdrant.py``
+(``gnews-agent[qdrant]``, server URL or embedded local mode).
 """
 from __future__ import annotations
 
@@ -47,8 +47,13 @@ def make_vector_store(
     persist_path: str,
     embed_model: str,
     embed_dim: int,
+    qdrant_url: str | None = None,
 ) -> VectorStore:
-    """Construct the configured backend lazily so optional extras stay opt-in."""
+    """Construct the configured backend lazily so optional extras stay opt-in.
+
+    ``qdrant_url`` selects Qdrant server mode; without it Qdrant runs embedded
+    under ``persist_path``. Other backends ignore it.
+    """
     if backend == "chroma":
         from gnews_agent.storage.backends.chroma import ChromaVectorStore
 
@@ -66,5 +71,12 @@ def make_vector_store(
             embed_dim=embed_dim,
         )
     if backend == "qdrant":
-        raise NotImplementedError("Qdrant backend lands post-v1 — install `gnews-agent[qdrant]`")
+        from gnews_agent.storage.backends.qdrant import QdrantVectorStore
+
+        return QdrantVectorStore(
+            persist_path=persist_path,
+            embed_model=embed_model,
+            embed_dim=embed_dim,
+            qdrant_url=qdrant_url,
+        )
     raise ValueError(f"unknown vector backend: {backend!r}")

@@ -62,6 +62,7 @@ class NewsMemory:
             persist_path=str(self.config.vector_path),
             embed_model=self._embedder.embed_model,
             embed_dim=self._embedder.embed_dim,
+            qdrant_url=self.config.qdrant_url,
         )
         self._fetcher = fetcher or Fetcher(
             language=self.config.language,

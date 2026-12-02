@@ -20,8 +20,10 @@ class NewsMemoryConfig:
 
     db_path: Path = field(default_factory=lambda: _default_state_dir() / "news.db")
     vector_path: Path = field(default_factory=lambda: _default_state_dir() / "chroma")
-    # "chroma" (default) | "lance" (gnews-agent[lance], embedded) | "qdrant" (not implemented yet)
+    # "chroma" (default) | "lance" (gnews-agent[lance], embedded) | "qdrant" (gnews-agent[qdrant])
     vector_backend: str = "chroma"
+    # Qdrant server, e.g. "http://localhost:6333"; None runs Qdrant embedded under vector_path.
+    qdrant_url: str | None = None
     embed_backend: str = "sentence-transformers"  # | "openai"
     embed_model: str = "all-MiniLM-L6-v2"
     embed_dim: int = 384
