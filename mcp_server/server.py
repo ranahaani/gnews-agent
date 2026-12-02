@@ -9,13 +9,15 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Literal
 
 from gnews_agent import NewsMemory
 from gnews_agent.exceptions import WebhookSecurityError
 from mcp_server.security import validate_webhook
 
 logger = logging.getLogger(__name__)
+
+SearchMode = Literal["hybrid", "semantic", "keyword"]
 
 _memory: NewsMemory | None = None
 
@@ -36,13 +38,17 @@ def search_news(
     days: int = 7,
     country: str = "US",
     language: str = "en",
-    semantic: bool = True,
+    semantic: bool | None = None,
     limit: int = 10,
+    mode: SearchMode | None = None,
 ) -> list[dict[str, Any]]:
-    """Return the top ``limit`` articles for ``query`` from the local store."""
+    """Return the top ``limit`` articles for ``query`` from the local store.
+
+    ``mode`` defaults to hybrid; the legacy ``semantic`` flag still works.
+    """
     return _get_memory().search(
         query, days=days, country=country, language=language,
-        semantic=semantic, limit=limit,
+        semantic=semantic, limit=limit, mode=mode,
     )
 
 
@@ -115,11 +121,12 @@ def build_app():
         days: int = 7,
         country: str = "US",
         language: str = "en",
-        semantic: bool = True,
+        semantic: bool | None = None,
         limit: int = 10,
+        mode: SearchMode | None = None,
     ) -> list[dict[str, Any]]:
-        """Semantic search over locally-stored articles."""
-        return search_news(query, days, country, language, semantic, limit)
+        """Search locally-stored articles. mode: hybrid (default), semantic or keyword."""
+        return search_news(query, days, country, language, semantic, limit, mode)
 
     @mcp.tool(name="get_brief")
     def _get_brief(

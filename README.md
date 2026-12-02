@@ -52,7 +52,7 @@ surface that matches how the rest of your system already works.
 
 ```bash
 gnews-agent ingest "OpenAI" --method get_news
-gnews-agent search "GPT-5 safety" --days 7 --limit 5
+gnews-agent search "GPT-5 safety" --days 7 --limit 5   # --mode hybrid|semantic|keyword
 gnews-agent brief  "OpenAI this week" --days 7
 gnews-agent sentiment "Tesla" --days 14 --timeline
 gnews-agent timeline  "OpenAI" --days 30
@@ -133,7 +133,7 @@ from gnews_agent import NewsMemory
 
 memory = NewsMemory()                              # SQLite + Chroma, persistent
 memory.ingest("OpenAI", method="get_news")         # fetch + dedup + embed + store
-results = memory.search("GPT-5 safety", days=7)    # semantic re-ranked by recency
+results = memory.search("GPT-5 safety", days=7)    # hybrid (vector + BM25, RRF) re-ranked by recency
 timeline = memory.timeline("OpenAI", days=30)      # SQL-only
 brief = memory.brief("OpenAI this week", days=7)   # cited LLM summary
 sentiment = memory.sentiment("Tesla", days=14)

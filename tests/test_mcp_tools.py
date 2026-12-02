@@ -77,3 +77,11 @@ def test_get_memory_raises_when_uninitialised(monkeypatch):
     monkeypatch.setattr(mcp_server, "_memory", None)
     with pytest.raises(RuntimeError):
         mcp_server._get_memory()
+
+
+def test_search_news_mode_defaults_to_none_and_forwards(stub_memory):
+    mcp_server.search_news("GPT-5")
+    mcp_server.search_news("GPT-5", mode="keyword")
+    (_, _, default), (_, _, keyword) = stub_memory.calls
+    assert default["mode"] is None and default["semantic"] is None
+    assert keyword["mode"] == "keyword"

@@ -65,7 +65,7 @@ def memory(tmp_path):
 
 
 def test_semantic_search_returns_top_first(memory):
-    hits = memory.search("GPT-5 launch", limit=2)
+    hits = memory.search("GPT-5 launch", semantic=True, limit=2)
     assert len(hits) == 2
     assert hits[0]["title"] == "OpenAI ships GPT-5"
     assert hits[0]["search_mode"] == "semantic"

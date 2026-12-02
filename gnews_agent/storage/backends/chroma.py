@@ -82,7 +82,8 @@ class ChromaVectorStore:
         hits: list[VectorHit] = []
         for idx, raw_id in enumerate(ids):
             distance = distances[idx] if idx < len(distances) else 0.0
-            # Chroma returns cosine distance; flip to similarity.
+            # The collection uses Chroma's default squared-L2 space, so for
+            # unit vectors this is 2 * cosine - 1 (range [-1, 1]), not cosine.
             similarity = 1.0 - float(distance)
             hits.append(
                 VectorHit(

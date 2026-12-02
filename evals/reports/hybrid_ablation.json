@@ -1,0 +1,460 @@
+{
+  "k": 5,
+  "configured_coverage": 0.5,
+  "branches": {
+    "retrieval_queries": {
+      "lexical": {
+        "keyword_candidates": 4.07,
+        "overlap_with_vector": 3.2,
+        "kept_after_filter": 3.33,
+        "kept_overlap": 2.87
+      },
+      "paraphrase": {
+        "keyword_candidates": 19.67,
+        "overlap_with_vector": 10.27,
+        "kept_after_filter": 0,
+        "kept_overlap": 0
+      }
+    },
+    "dataset": {
+      "factual": {
+        "keyword_candidates": 30,
+        "overlap_with_vector": 18.78,
+        "kept_after_filter": 4.17,
+        "kept_overlap": 4.17
+      },
+      "synthesis": {
+        "keyword_candidates": 30,
+        "overlap_with_vector": 18.83,
+        "kept_after_filter": 2.33,
+        "kept_overlap": 2.33
+      },
+      "conflict": {
+        "keyword_candidates": 30,
+        "overlap_with_vector": 18,
+        "kept_after_filter": 5.25,
+        "kept_overlap": 5.25
+      },
+      "unanswerable": {
+        "keyword_candidates": 30,
+        "overlap_with_vector": 18,
+        "kept_after_filter": 2,
+        "kept_overlap": 2
+      },
+      "injection": {
+        "keyword_candidates": 30,
+        "overlap_with_vector": 18.2,
+        "kept_after_filter": 2,
+        "kept_overlap": 2
+      }
+    }
+  },
+  "sweep": {
+    "retrieval_queries/0.0": {
+      "ALL": {
+        "n": 30,
+        "recall@5": 0.7683,
+        "mrr": 0.6713,
+        "errors": 0
+      },
+      "lexical": {
+        "n": 15,
+        "recall@5": 0.9698,
+        "mrr": 1.0,
+        "errors": 0
+      },
+      "paraphrase": {
+        "n": 15,
+        "recall@5": 0.5667,
+        "mrr": 0.3426,
+        "errors": 0
+      }
+    },
+    "dataset/0.0": {
+      "ALL": {
+        "n": 34,
+        "recall@5": 0.9671,
+        "mrr": 0.9275,
+        "errors": 0
+      },
+      "conflict": {
+        "n": 4,
+        "recall@5": 1.0,
+        "mrr": 0.875,
+        "errors": 0
+      },
+      "factual": {
+        "n": 18,
+        "recall@5": 0.9815,
+        "mrr": 0.9278,
+        "errors": 0
+      },
+      "injection": {
+        "n": 5,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "errors": 0
+      },
+      "synthesis": {
+        "n": 6,
+        "recall@5": 0.869,
+        "mrr": 0.8889,
+        "errors": 0
+      },
+      "unanswerable": {
+        "n": 1,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "errors": 0
+      }
+    },
+    "retrieval_queries/0.25": {
+      "ALL": {
+        "n": 30,
+        "recall@5": 0.9849,
+        "mrr": 0.8917,
+        "errors": 0
+      },
+      "lexical": {
+        "n": 15,
+        "recall@5": 0.9698,
+        "mrr": 1.0,
+        "errors": 0
+      },
+      "paraphrase": {
+        "n": 15,
+        "recall@5": 1.0,
+        "mrr": 0.7833,
+        "errors": 0
+      }
+    },
+    "dataset/0.25": {
+      "ALL": {
+        "n": 34,
+        "recall@5": 0.9671,
+        "mrr": 0.9275,
+        "errors": 0
+      },
+      "conflict": {
+        "n": 4,
+        "recall@5": 1.0,
+        "mrr": 0.875,
+        "errors": 0
+      },
+      "factual": {
+        "n": 18,
+        "recall@5": 0.9815,
+        "mrr": 0.9278,
+        "errors": 0
+      },
+      "injection": {
+        "n": 5,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "errors": 0
+      },
+      "synthesis": {
+        "n": 6,
+        "recall@5": 0.869,
+        "mrr": 0.8889,
+        "errors": 0
+      },
+      "unanswerable": {
+        "n": 1,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "errors": 0
+      }
+    },
+    "retrieval_queries/0.34": {
+      "ALL": {
+        "n": 30,
+        "recall@5": 0.9849,
+        "mrr": 0.9194,
+        "errors": 0
+      },
+      "lexical": {
+        "n": 15,
+        "recall@5": 0.9698,
+        "mrr": 1.0,
+        "errors": 0
+      },
+      "paraphrase": {
+        "n": 15,
+        "recall@5": 1.0,
+        "mrr": 0.8389,
+        "errors": 0
+      }
+    },
+    "dataset/0.34": {
+      "ALL": {
+        "n": 34,
+        "recall@5": 0.9671,
+        "mrr": 0.9275,
+        "errors": 0
+      },
+      "conflict": {
+        "n": 4,
+        "recall@5": 1.0,
+        "mrr": 0.875,
+        "errors": 0
+      },
+      "factual": {
+        "n": 18,
+        "recall@5": 0.9815,
+        "mrr": 0.9278,
+        "errors": 0
+      },
+      "injection": {
+        "n": 5,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "errors": 0
+      },
+      "synthesis": {
+        "n": 6,
+        "recall@5": 0.869,
+        "mrr": 0.8889,
+        "errors": 0
+      },
+      "unanswerable": {
+        "n": 1,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "errors": 0
+      }
+    },
+    "retrieval_queries/0.5": {
+      "ALL": {
+        "n": 30,
+        "recall@5": 0.9849,
+        "mrr": 0.9194,
+        "errors": 0
+      },
+      "lexical": {
+        "n": 15,
+        "recall@5": 0.9698,
+        "mrr": 1.0,
+        "errors": 0
+      },
+      "paraphrase": {
+        "n": 15,
+        "recall@5": 1.0,
+        "mrr": 0.8389,
+        "errors": 0
+      }
+    },
+    "dataset/0.5": {
+      "ALL": {
+        "n": 34,
+        "recall@5": 0.9769,
+        "mrr": 0.9471,
+        "errors": 0
+      },
+      "conflict": {
+        "n": 4,
+        "recall@5": 1.0,
+        "mrr": 0.875,
+        "errors": 0
+      },
+      "factual": {
+        "n": 18,
+        "recall@5": 0.9815,
+        "mrr": 0.9556,
+        "errors": 0
+      },
+      "injection": {
+        "n": 5,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "errors": 0
+      },
+      "synthesis": {
+        "n": 6,
+        "recall@5": 0.9246,
+        "mrr": 0.9167,
+        "errors": 0
+      },
+      "unanswerable": {
+        "n": 1,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "errors": 0
+      }
+    },
+    "retrieval_queries/0.67": {
+      "ALL": {
+        "n": 30,
+        "recall@5": 0.9849,
+        "mrr": 0.9194,
+        "errors": 0
+      },
+      "lexical": {
+        "n": 15,
+        "recall@5": 0.9698,
+        "mrr": 1.0,
+        "errors": 0
+      },
+      "paraphrase": {
+        "n": 15,
+        "recall@5": 1.0,
+        "mrr": 0.8389,
+        "errors": 0
+      }
+    },
+    "dataset/0.67": {
+      "ALL": {
+        "n": 34,
+        "recall@5": 0.9671,
+        "mrr": 0.9225,
+        "errors": 0
+      },
+      "conflict": {
+        "n": 4,
+        "recall@5": 1.0,
+        "mrr": 0.875,
+        "errors": 0
+      },
+      "factual": {
+        "n": 18,
+        "recall@5": 0.9815,
+        "mrr": 0.9185,
+        "errors": 0
+      },
+      "injection": {
+        "n": 5,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "errors": 0
+      },
+      "synthesis": {
+        "n": 6,
+        "recall@5": 0.869,
+        "mrr": 0.8889,
+        "errors": 0
+      },
+      "unanswerable": {
+        "n": 1,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "errors": 0
+      }
+    },
+    "retrieval_queries/0.75": {
+      "ALL": {
+        "n": 30,
+        "recall@5": 0.9849,
+        "mrr": 0.9194,
+        "errors": 0
+      },
+      "lexical": {
+        "n": 15,
+        "recall@5": 0.9698,
+        "mrr": 1.0,
+        "errors": 0
+      },
+      "paraphrase": {
+        "n": 15,
+        "recall@5": 1.0,
+        "mrr": 0.8389,
+        "errors": 0
+      }
+    },
+    "dataset/0.75": {
+      "ALL": {
+        "n": 34,
+        "recall@5": 0.9671,
+        "mrr": 0.8784,
+        "errors": 0
+      },
+      "conflict": {
+        "n": 4,
+        "recall@5": 1.0,
+        "mrr": 0.75,
+        "errors": 0
+      },
+      "factual": {
+        "n": 18,
+        "recall@5": 0.9815,
+        "mrr": 0.863,
+        "errors": 0
+      },
+      "injection": {
+        "n": 5,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "errors": 0
+      },
+      "synthesis": {
+        "n": 6,
+        "recall@5": 0.869,
+        "mrr": 0.8889,
+        "errors": 0
+      },
+      "unanswerable": {
+        "n": 1,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "errors": 0
+      }
+    },
+    "retrieval_queries/1.0": {
+      "ALL": {
+        "n": 30,
+        "recall@5": 0.9849,
+        "mrr": 0.9194,
+        "errors": 0
+      },
+      "lexical": {
+        "n": 15,
+        "recall@5": 0.9698,
+        "mrr": 1.0,
+        "errors": 0
+      },
+      "paraphrase": {
+        "n": 15,
+        "recall@5": 1.0,
+        "mrr": 0.8389,
+        "errors": 0
+      }
+    },
+    "dataset/1.0": {
+      "ALL": {
+        "n": 34,
+        "recall@5": 0.9769,
+        "mrr": 0.8931,
+        "errors": 0
+      },
+      "conflict": {
+        "n": 4,
+        "recall@5": 1.0,
+        "mrr": 0.875,
+        "errors": 0
+      },
+      "factual": {
+        "n": 18,
+        "recall@5": 1.0,
+        "mrr": 0.863,
+        "errors": 0
+      },
+      "injection": {
+        "n": 5,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "errors": 0
+      },
+      "synthesis": {
+        "n": 6,
+        "recall@5": 0.869,
+        "mrr": 0.8889,
+        "errors": 0
+      },
+      "unanswerable": {
+        "n": 1,
+        "recall@5": 1.0,
+        "mrr": 1.0,
+        "errors": 0
+      }
+    }
+  }
+}

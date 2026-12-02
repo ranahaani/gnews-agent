@@ -14,7 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from gnews_agent.ingestion.deduplicator import composite_key, url_hash
-from gnews_agent.query import parse_date
+from gnews_agent.query import fts_match_query, parse_date
 
 
 class SqliteStore:
@@ -146,9 +146,16 @@ class SqliteStore:
         language: str | None = None,
         since_iso: str | None = None,
     ) -> list[dict[str, Any]]:
-        """SQLite FTS5 keyword-fallback search over title + summary + full_text."""
+        """SQLite FTS5 keyword search over title + summary + full_text.
+
+        ``query`` is free text; it is sanitised with :func:`fts_match_query`
+        so FTS5 syntax in user input can never raise.
+        """
+        match = fts_match_query(query)
+        if not match:
+            return []
         clauses = ["articles_fts MATCH ?"]
-        params: list[Any] = [query]
+        params: list[Any] = [match]
         if country:
             clauses.append("articles.country = ?")
             params.append(country)

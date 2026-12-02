@@ -30,6 +30,10 @@ class NewsMemoryConfig:
     country: str = "US"
     fetch_min_interval_seconds: float = 1.0
     max_fetch_results: int = 50          # keep <=100 so temporal filters stay precise (see GNews 0.8.2)
+    # Hybrid search returns keyword results instead of fusing when the best
+    # VectorHit.score (2*cos - 1 for the default Chroma + MiniLM setup) is below
+    # this. Chosen from retrieval_queries.jsonl; see evals/reports/HYBRID_RETRIEVAL.md.
+    vector_weak_threshold: float = -0.3168
 
     def ensure_dirs(self) -> None:
         self.db_path.parent.mkdir(parents=True, exist_ok=True)

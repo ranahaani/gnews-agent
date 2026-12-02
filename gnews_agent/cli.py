@@ -111,13 +111,19 @@ def ingest(ctx: click.Context, topic: str, method: str, pretty: bool) -> None:
     _emit(memory.ingest(topic, method=method), pretty)
 
 
-@main.command(help="Semantic search over stored articles.")
+@main.command(help="Hybrid (default), semantic or keyword search over stored articles.")
 @click.argument("query")
 @click.option("--days", type=int, default=None)
 @click.option("--limit", type=int, default=10, show_default=True)
 @click.option("--country", default=None)
 @click.option("--language", default=None)
-@click.option("--semantic/--keyword", default=True)
+@click.option(
+    "--mode",
+    type=click.Choice(["hybrid", "semantic", "keyword"]),
+    default=None,
+    help="Retrieval mode (default: hybrid).",
+)
+@click.option("--semantic/--keyword", default=None, help="Legacy alias for --mode semantic/keyword.")
 @click.option("--pretty/--no-pretty", default=True)
 @click.pass_context
 def search(
@@ -127,18 +133,23 @@ def search(
     limit: int,
     country: str | None,
     language: str | None,
-    semantic: bool,
+    mode: str | None,
+    semantic: bool | None,
     pretty: bool,
 ) -> None:
     memory = ctx.obj["memory_factory"]()
-    hits = memory.search(
-        query,
-        days=days,
-        limit=limit,
-        country=country,
-        language=language,
-        semantic=semantic,
-    )
+    try:
+        hits = memory.search(
+            query,
+            days=days,
+            limit=limit,
+            country=country,
+            language=language,
+            semantic=semantic,
+            mode=mode,
+        )
+    except ValueError as exc:
+        raise click.UsageError(str(exc)) from exc
     _emit(hits, pretty)
 
 

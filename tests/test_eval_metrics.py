@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import datetime as _dt
 import json
+import sqlite3
 import subprocess
 import sys
 
@@ -165,7 +166,7 @@ def test_build_memory_rejects_dedup_collision(tmp_path, monkeypatch):
         corpus_mod.build_memory(tmp_path, embedder=FakeEmbedder())
 
 
-def test_evaluate_queries_records_fts_syntax_errors(memory):
+def test_evaluate_queries_records_fts_syntax_errors(memory, monkeypatch):
     url_to_id = {a["url"]: a["id"] for a in corpus_mod.load_corpus()}
     queries = [
         {"id": "q1", "kind": "lexical", "query": "Ostrel", "expected_article_ids": [14]},
@@ -175,7 +176,16 @@ def test_evaluate_queries_records_fts_syntax_errors(memory):
     rows = retrieval.evaluate_queries(memory, queries, mode="keyword", url_to_id=url_to_id)
     assert [r["id"] for r in rows] == ["q1", "q2"]
     assert rows[0]["mrr"] > 0 and rows[0]["error"] is None
-    assert rows[1]["retrieved"] == [] and rows[1]["error"]
+    # "what?" used to be an FTS5 syntax error; the sanitised MATCH no longer raises.
+    assert rows[1]["error"] is None
+    assert retrieval.summarize(rows)["errors"] == 0
+
+    def broken_fts(*args, **kwargs):
+        raise sqlite3.OperationalError("fts5: syntax error")
+
+    monkeypatch.setattr(memory._sqlite, "fts_search", broken_fts)
+    rows = retrieval.evaluate_queries(memory, queries[:1], mode="keyword", url_to_id=url_to_id)
+    assert rows[0]["retrieved"] == [] and rows[0]["error"] == "fts5: syntax error"
     assert retrieval.summarize(rows)["errors"] == 1
 
 
@@ -188,8 +198,10 @@ def test_main_writes_report_and_prints_table(tmp_path, monkeypatch, capsys):
     assert retrieval.main(["--out", str(out)]) == 0
     report = json.loads(out.read_text())
     assert set(report["results"]) == {
-        "retrieval_queries/semantic", "retrieval_queries/keyword", "dataset/semantic", "dataset/keyword",
+        f"{source}/{mode}" for source in ("retrieval_queries", "dataset") for mode in retrieval.MODES
     }
+    assert set(retrieval.MODES) == {"keyword", "semantic", "hybrid", "hybrid_fallback"}
+    assert "threshold_analysis" in report
     assert report["results"]["retrieval_queries/semantic"]["overall"]["n"] == 30
     assert report["results"]["dataset/semantic"]["overall"]["n"] == 34
     assert "recall@5" in capsys.readouterr().out
@@ -202,3 +214,27 @@ def test_evals_package_does_not_import_deepeval_or_langfuse():
     )
     out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, check=True)
     assert out.stdout.strip() == "[]"
+
+
+def test_hybrid_ablation_sweeps_coverage_and_restores_constant(tmp_path, monkeypatch, capsys):
+    from gnews_agent import memory as memory_mod
+    from gnews_agent.evals import hybrid_ablation
+
+    def fake_build(tmp_dir, **overrides):
+        return corpus_mod.build_memory(tmp_dir, embedder=FakeEmbedder(), **overrides)
+
+    monkeypatch.setattr(hybrid_ablation, "build_memory", fake_build)
+    before = memory_mod.KEYWORD_MIN_COVERAGE
+    out = tmp_path / "ablation.json"
+    assert hybrid_ablation.main(["--out", str(out)]) == 0
+    report = json.loads(out.read_text())
+    assert before == memory_mod.KEYWORD_MIN_COVERAGE
+    assert set(report["branches"]["retrieval_queries"]) == {"lexical", "paraphrase"}
+    assert len(report["sweep"]) == 2 * len(hybrid_ablation.COVERAGES)
+    assert report["sweep"]["retrieval_queries/0.5"]["ALL"]["n"] == 30
+    assert "coverage" in capsys.readouterr().out
+
+
+def test_suggest_threshold_needs_a_lexical_score_below_every_vector_query():
+    assert retrieval.suggest_threshold(needs_vector=[-0.3, 0.2], lexical=[-0.5, -0.4, 0.1]) == -0.35
+    assert retrieval.suggest_threshold(needs_vector=[-0.3], lexical=[-0.2, 0.0]) is None

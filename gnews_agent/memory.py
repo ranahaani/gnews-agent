@@ -19,9 +19,17 @@ from gnews_agent.exceptions import LLMKeyMissingError
 from gnews_agent.ingestion.embedder import Embedder, make_embedder
 from gnews_agent.ingestion.enricher import enriched_text
 from gnews_agent.ingestion.fetcher import Fetcher
-from gnews_agent.query import blend, parse_date, recency_score
+from gnews_agent.query import (
+    KEYWORD_MIN_COVERAGE,
+    RRF_K,
+    blend,
+    parse_date,
+    recency_score,
+    reciprocal_rank_fusion,
+    term_coverage,
+)
 from gnews_agent.storage.sqlite_store import SqliteStore
-from gnews_agent.storage.vector_store import VectorStore, make_vector_store
+from gnews_agent.storage.vector_store import VectorHit, VectorStore, make_vector_store
 
 logger = logging.getLogger(__name__)
 
@@ -200,51 +208,161 @@ class NewsMemory:
         days: int | None = None,
         country: str | None = None,
         language: str | None = None,
-        semantic: bool = True,
+        semantic: bool | None = None,
         limit: int = 10,
+        mode: str | None = None,
     ) -> list[dict[str, Any]]:
-        """Semantic search with metadata filter + recency-blended re-rank.
+        """Search stored articles with metadata filters + recency-blended re-rank.
 
-        Falls back to SQLite FTS5 keyword search when ``semantic=False`` or
-        when the configured vector store reports zero rows (cold cache).
+        ``mode`` is ``"hybrid"`` (default), ``"semantic"`` or ``"keyword"``.
+        ``semantic`` is the legacy alias: ``True`` means ``"semantic"`` and
+        ``False`` means ``"keyword"``. Any mode falls back to SQLite FTS5
+        keyword search when the vector store reports zero rows (cold cache).
+
+        Hybrid fuses the vector and FTS5 BM25 rankings with Reciprocal Rank
+        Fusion, after dropping keyword candidates that contain less than
+        ``KEYWORD_MIN_COVERAGE`` of the query's content words. When the best
+        vector score is below ``config.vector_weak_threshold`` or the vector
+        branch errors, it returns the keyword ranking tagged
+        ``search_mode="keyword_fallback"``.
         """
+        mode = _resolve_mode(mode, semantic)
         since_iso = self._since_iso(days)
-        wants_vector = semantic and self._vectors.count() > 0
-        if not wants_vector:
-            rows = self._sqlite.fts_search(
-                query,
-                limit=limit,
-                country=country,
-                language=language,
-                since_iso=since_iso,
+        try:
+            cold_cache = mode != "keyword" and self._vectors.count() == 0
+        except Exception:
+            if mode != "hybrid":
+                raise
+            logger.warning("vector store unavailable; using keyword fallback", exc_info=True)
+            return self._keyword_fallback(self._sqlite.fts_search(
+                query, limit=limit, country=country, language=language, since_iso=since_iso
+            ))
+        if mode == "keyword" or cold_cache:
+            return self._keyword_search(
+                query, limit=limit, country=country, language=language, since_iso=since_iso
             )
-            return [
-                {**self._row_to_article(row), "score": 0.0, "search_mode": "keyword"}
-                for row in rows
+        if mode == "semantic":
+            hits = self._vector_candidates(
+                query, limit=limit, country=country, language=language, since_iso=since_iso
+            )
+            results = [
+                {**self._row_to_article(row), "score": self._blend(hit.score, row),
+                 "search_mode": "semantic"}
+                for hit, row in hits
             ]
+            results.sort(key=lambda r: r["score"], reverse=True)
+            return results[:limit]
+        return self._hybrid_search(
+            query, limit=limit, country=country, language=language, since_iso=since_iso
+        )
 
+    def _keyword_search(
+        self,
+        query: str,
+        *,
+        limit: int,
+        country: str | None,
+        language: str | None,
+        since_iso: str | None,
+    ) -> list[dict[str, Any]]:
+        rows = self._sqlite.fts_search(
+            query, limit=limit, country=country, language=language, since_iso=since_iso
+        )
+        return [
+            {**self._row_to_article(row), "score": 0.0, "search_mode": "keyword"}
+            for row in rows
+        ]
+
+    def _vector_candidates(
+        self,
+        query: str,
+        *,
+        limit: int,
+        country: str | None,
+        language: str | None,
+        since_iso: str | None,
+    ) -> list[tuple[VectorHit, dict[str, Any]]]:
+        """Vector hits hydrated from SQLite, in vector order, after metadata filters."""
         embedding = self._embedder.embed([query])[0]
         where = _build_where_clause(country=country, language=language)
         # Fetch a wider candidate window so post-filter still hits ``limit``.
         candidates = self._vectors.query(embedding, k=max(limit * 3, limit), where=where)
-        ids = [hit.article_id for hit in candidates]
-        articles = self._sqlite.get_articles(ids)
-
-        results: list[dict[str, Any]] = []
+        articles = self._sqlite.get_articles([hit.article_id for hit in candidates])
+        hydrated: list[tuple[VectorHit, dict[str, Any]]] = []
         for hit in candidates:
             row = articles.get(hit.article_id)
             if row is None:
                 continue
             if since_iso and (row.get("published_at") or "") < since_iso:
                 continue
-            published = parse_date(row.get("published_at") or row.get("published_date"))
-            score = blend(hit.score, recency_score(published))
-            results.append(
-                {**self._row_to_article(row), "score": score, "search_mode": "semantic"}
-            )
+            hydrated.append((hit, row))
+        return hydrated
 
+    def _hybrid_search(
+        self,
+        query: str,
+        *,
+        limit: int,
+        country: str | None,
+        language: str | None,
+        since_iso: str | None,
+    ) -> list[dict[str, Any]]:
+        keyword_rows = self._sqlite.fts_search(
+            query,
+            limit=max(limit * 3, limit),
+            country=country,
+            language=language,
+            since_iso=since_iso,
+        )
+        try:
+            vector_hits = self._vector_candidates(
+                query, limit=limit, country=country, language=language, since_iso=since_iso
+            )
+        except Exception:
+            logger.warning("vector branch failed; using keyword fallback", exc_info=True)
+            vector_hits = []
+        best = max((hit.score for hit, _ in vector_hits), default=None)
+        if best is None or best < self.config.vector_weak_threshold:
+            return self._keyword_fallback(keyword_rows[:limit])
+
+        # OR-joined FTS matches on common words would otherwise collect a
+        # second RRF term for unrelated articles and outrank vector-only hits.
+        keyword_rows = [
+            row for row in keyword_rows
+            if term_coverage(query, _searchable_text(row)) >= KEYWORD_MIN_COVERAGE
+        ]
+        vector_ids = [hit.article_id for hit, _ in vector_hits]
+        keyword_ids = [int(row["id"]) for row in keyword_rows]
+        fused = reciprocal_rank_fusion([vector_ids, keyword_ids])
+        # Normalise by the best possible fused score (rank 1 in both branches).
+        max_fused = 2.0 / (RRF_K + 1)
+        rows = {**{int(r["id"]): r for r in keyword_rows}, **{h.article_id: r for h, r in vector_hits}}
+        vector_rank = {aid: rank for rank, aid in enumerate(vector_ids, 1)}
+        keyword_rank = {aid: rank for rank, aid in enumerate(keyword_ids, 1)}
+        results = [
+            {
+                **self._row_to_article(rows[aid]),
+                "score": self._blend(score / max_fused, rows[aid]),
+                "search_mode": "hybrid",
+                "vector_rank": vector_rank.get(aid),
+                "keyword_rank": keyword_rank.get(aid),
+            }
+            for aid, score in fused.items()
+        ]
         results.sort(key=lambda r: r["score"], reverse=True)
         return results[:limit]
+
+    def _keyword_fallback(self, keyword_rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        return [
+            {**self._row_to_article(row), "score": 0.0, "search_mode": "keyword_fallback",
+             "vector_rank": None, "keyword_rank": rank}
+            for rank, row in enumerate(keyword_rows, 1)
+        ]
+
+    @staticmethod
+    def _blend(relevance: float, row: dict[str, Any]) -> float:
+        published = parse_date(row.get("published_at") or row.get("published_date"))
+        return blend(relevance, recency_score(published))
 
     def timeline(
         self,
@@ -375,6 +493,26 @@ def _aggregate_overall(corpus_level: dict[str, Any]) -> dict[str, Any]:
         "score": corpus_level.get("score", 0.0),
         "rationale": corpus_level.get("rationale"),
     }
+
+
+SEARCH_MODES = ("hybrid", "semantic", "keyword")
+
+
+def _searchable_text(row: dict[str, Any]) -> str:
+    """The columns ``articles_fts`` indexes."""
+    return " ".join(str(row.get(col) or "") for col in ("title", "summary", "full_text"))
+
+
+def _resolve_mode(mode: str | None, semantic: bool | None) -> str:
+    """Merge ``mode`` with the legacy ``semantic`` flag; reject contradictions."""
+    legacy = None if semantic is None else ("semantic" if semantic else "keyword")
+    if mode is None:
+        return legacy or "hybrid"
+    if mode not in SEARCH_MODES:
+        raise ValueError(f"unknown search mode {mode!r}; expected one of {SEARCH_MODES}")
+    if legacy is not None and legacy != mode:
+        raise ValueError(f"semantic={semantic} contradicts mode={mode!r}")
+    return mode
 
 
 def _build_where_clause(*, country: str | None, language: str | None) -> dict[str, Any] | None:

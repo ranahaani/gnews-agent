@@ -104,3 +104,31 @@ def test_timeline(runner):
     assert result.exit_code == 0, result.output
     payload = json.loads(result.output)
     assert payload[0]["date"] == "2026-06-16"
+
+
+def test_search_forwards_mode_and_defaults_to_none(runner):
+    cli_runner, stub = runner
+    assert cli_runner.invoke(cli.main, ["search", "GPT-5", "--mode", "keyword"]).exit_code == 0
+    assert cli_runner.invoke(cli.main, ["search", "GPT-5"]).exit_code == 0
+    (_, _, with_mode), (_, _, default) = stub.calls
+    assert with_mode["mode"] == "keyword" and with_mode["semantic"] is None
+    assert default["mode"] is None and default["semantic"] is None
+
+
+def test_search_rejects_unknown_mode(runner):
+    cli_runner, stub = runner
+    result = cli_runner.invoke(cli.main, ["search", "GPT-5", "--mode", "fuzzy"])
+    assert result.exit_code == 2
+    assert stub.calls == []
+
+
+def test_search_reports_contradictory_flags_as_usage_error(runner, monkeypatch):
+    cli_runner, stub = runner
+
+    def contradict(query, **kwargs):
+        raise ValueError("semantic=True contradicts mode='keyword'")
+
+    monkeypatch.setattr(stub, "search", contradict)
+    result = cli_runner.invoke(cli.main, ["search", "GPT-5", "--mode", "keyword", "--semantic"])
+    assert result.exit_code == 2
+    assert "contradicts" in result.output
