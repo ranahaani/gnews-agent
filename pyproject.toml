@@ -61,6 +61,7 @@ Documentation = "https://github.com/ranahaani/gnews-agent#readme"
 
 [tool.hatch.build.targets.wheel]
 packages = ["gnews_agent", "mcp_server"]
+artifacts = ["gnews_agent/evals/data/*.jsonl"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

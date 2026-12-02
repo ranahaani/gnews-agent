@@ -1,0 +1,30 @@
+{"id": "lex01", "kind": "lexical", "query": "VX-220", "expected_article_ids": [1, 2, 3, 4, 5, 6, 7]}
+{"id": "lex02", "kind": "lexical", "query": "Ostrel Data Services", "expected_article_ids": [14, 15, 16, 17, 18, 19]}
+{"id": "lex03", "kind": "lexical", "query": "HALCYON-3", "expected_article_ids": [26, 27, 29, 30]}
+{"id": "lex04", "kind": "lexical", "query": "QP-17", "expected_article_ids": [26]}
+{"id": "lex05", "kind": "lexical", "query": "SM-LFP9", "expected_article_ids": [41]}
+{"id": "lex06", "kind": "lexical", "query": "Benedetta Rusk", "expected_article_ids": [8, 12]}
+{"id": "lex07", "kind": "lexical", "query": "Signe Halvorsen-Tate", "expected_article_ids": [12, 13]}
+{"id": "lex08", "kind": "lexical", "query": "Gannet Point", "expected_article_ids": [22]}
+{"id": "lex09", "kind": "lexical", "query": "Kofi Ellandine", "expected_article_ids": [32, 34, 35]}
+{"id": "lex10", "kind": "lexical", "query": "Gravell & Moss", "expected_article_ids": [17]}
+{"id": "lex11", "kind": "lexical", "query": "Harrow Marsh", "expected_article_ids": [40]}
+{"id": "lex12", "kind": "lexical", "query": "Corwin Haldane", "expected_article_ids": [46]}
+{"id": "lex13", "kind": "lexical", "query": "Pellar Freight", "expected_article_ids": [1, 2, 5, 7]}
+{"id": "lex14", "kind": "lexical", "query": "straddle carriers", "expected_article_ids": [8, 13]}
+{"id": "lex15", "kind": "lexical", "query": "Kestrel Park", "expected_article_ids": [32, 36]}
+{"id": "par01", "kind": "paraphrase", "query": "municipality caps daily individual faucet consumption as its lake dwindles", "expected_article_ids": [20]}
+{"id": "par02", "kind": "paraphrase", "query": "which squad lifted the silverware in the deciding fixture", "expected_article_ids": [32]}
+{"id": "par03", "kind": "paraphrase", "query": "lender admits criminals copied client records via an outside contractor", "expected_article_ids": [14, 15]}
+{"id": "par04", "kind": "paraphrase", "query": "headache pill phase three study outcome", "expected_article_ids": [26]}
+{"id": "par05", "kind": "paraphrase", "query": "longshoremen halt cargo handling, objecting to machines replacing them", "expected_article_ids": [8]}
+{"id": "par06", "kind": "paraphrase", "query": "automaker selects modest community for huge energy storage facility", "expected_article_ids": [37, 38]}
+{"id": "par07", "kind": "paraphrase", "query": "legislators approve greenhouse surcharge on smokestack firms", "expected_article_ids": [43]}
+{"id": "par08", "kind": "paraphrase", "query": "traders dump equity of mechanised handler builder following defect", "expected_article_ids": [4]}
+{"id": "par09", "kind": "paraphrase", "query": "throngs pack avenues cheering title winners", "expected_article_ids": [34]}
+{"id": "par10", "kind": "paraphrase", "query": "newborn animals at wildlife park", "expected_article_ids": [53]}
+{"id": "par11", "kind": "paraphrase", "query": "athlete shatters fastest-ever mark at seaside 42km contest", "expected_article_ids": [54]}
+{"id": "par12", "kind": "paraphrase", "query": "museum purchases seascape canvas", "expected_article_ids": [57]}
+{"id": "par13", "kind": "paraphrase", "query": "scheme converting saltwater into potable output", "expected_article_ids": [22]}
+{"id": "par14", "kind": "paraphrase", "query": "adverse reactions among volunteers swallowing headache pill", "expected_article_ids": [29]}
+{"id": "par15", "kind": "paraphrase", "query": "ecologists fear industrial complex menaces bog fowl habitat", "expected_article_ids": [40]}
