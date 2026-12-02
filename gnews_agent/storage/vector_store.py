@@ -1,7 +1,8 @@
 """Backend-agnostic vector store contract.
 
-v1 ships a single concrete backend (``backends/chroma.py``); LanceDB and
-Qdrant slot in behind the same protocol later via optional extras.
+Backends: ``backends/chroma.py`` (default) and ``backends/lance.py``
+(``gnews-agent[lance]``, embedded). Qdrant slots in behind the same protocol
+later via its optional extra.
 """
 from __future__ import annotations
 
@@ -57,7 +58,13 @@ def make_vector_store(
             embed_dim=embed_dim,
         )
     if backend == "lance":
-        raise NotImplementedError("LanceDB backend lands post-v1 — install `gnews-agent[lance]`")
+        from gnews_agent.storage.backends.lance import LanceVectorStore
+
+        return LanceVectorStore(
+            persist_path=persist_path,
+            embed_model=embed_model,
+            embed_dim=embed_dim,
+        )
     if backend == "qdrant":
         raise NotImplementedError("Qdrant backend lands post-v1 — install `gnews-agent[qdrant]`")
     raise ValueError(f"unknown vector backend: {backend!r}")

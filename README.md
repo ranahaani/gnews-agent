@@ -156,6 +156,28 @@ cfg = NewsMemoryConfig(
 memory = NewsMemory(config=cfg)
 ```
 
+### Vector backends
+
+| Backend | `vector_backend=` | Install | Runs as | Status |
+|---|---|---|---|---|
+| ChromaDB | `"chroma"` (default) | `pip install gnews-agent` | embedded, no server | shipped |
+| LanceDB | `"lance"` | `pip install "gnews-agent[lance]"` | embedded, no server | shipped |
+| Qdrant | `"qdrant"` | `pip install "gnews-agent[qdrant]"` | server | not implemented yet |
+
+```python
+from pathlib import Path
+
+memory = NewsMemory(vector_backend="lance", vector_path=Path.home() / ".gnews_agent" / "lance")
+```
+
+Both shipped backends use the same `VectorStore` contract (upsert, query,
+count, delete), the same metadata filters, and the same score scale
+(`2*cos - 1`), so `vector_weak_threshold` and search results carry over.
+On the 60-article frozen eval corpus both return identical rankings
+(`python -m gnews_agent.evals.backend_parity`). LanceDB does exact
+(flat) search with no ANN index; that corpus is too small to say anything
+about either backend at scale. Use a separate `vector_path` per backend.
+
 ## Configuration
 
 `search`, `ingest`, `timeline`, and `stats` are keyless — they only need
@@ -218,7 +240,7 @@ ingest doesn't pay the ~80MB cold-start.
   83 unit + 24 integration tests pass.
 - **v2 deferred** — DeepEval `FaithfulnessMetric`, Langfuse tracing,
   CI eval gate, story clustering, `get_entities` MCP tool,
-  Telegram/Slack/Email alert channels, LanceDB + Qdrant backends,
+  Telegram/Slack/Email alert channels, Qdrant backend,
   multi-language summaries.
 
 ## Pairs well with `/last30days`
