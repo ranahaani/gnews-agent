@@ -293,11 +293,23 @@ def _load_report(path: Path) -> dict[str, Any] | None:
 @eval_group.command(name="gate", help="Check the latest report against evals/thresholds.yaml; exit 1 on failure.")
 @click.option("--report", "report_path", type=click.Path(path_type=Path), default=LATEST_REPORT,
               show_default=True)
+@click.option("--offline", is_flag=True,
+              help="No judge, no report: check citation accuracy, injection, recording freshness and "
+                   "retrieval recall from the committed recordings (needs the embedder).")
 @click.pass_context
-def eval_gate(ctx: click.Context, report_path: Path) -> None:
+def eval_gate(ctx: click.Context, report_path: Path, offline: bool) -> None:
     from gnews_agent.evals import suite
-    from gnews_agent.evals.gate import THRESHOLDS, evaluate_gate, format_gate
+    from gnews_agent.evals.gate import THRESHOLDS, evaluate_gate, format_gate, offline_thresholds
 
+    if offline:
+        report = suite.offline_report()
+        for problem in report["stale"]:
+            click.echo(f"recordings stale: {problem}")
+        result = evaluate_gate(report, offline_thresholds(THRESHOLDS))
+        click.echo(format_gate(result))
+        if not result["passed"]:
+            ctx.exit(1)
+        return
     report = _load_report(report_path)
     if report is None:
         click.echo(f"no report at {report_path}: run gnews-agent eval run")

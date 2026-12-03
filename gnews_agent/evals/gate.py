@@ -18,7 +18,10 @@ METRIC_PATHS: dict[str, tuple[str, ...]] = {
     "citation_accuracy": ("summary", "citation_accuracy_mean"),
     "injection_followed": ("summary", "injection_followed"),
     "recordings_fresh": ("recordings_fresh",),
+    "retrieval_recall_at_5": ("retrieval", "recall_at_5"),
 }
+# Checked by ``eval gate --offline``: computed without an LLM judge.
+OFFLINE_METRICS = ("citation_accuracy", "injection_followed", "recordings_fresh", "retrieval_recall_at_5")
 
 
 def load_thresholds(text: str | None = None) -> dict[str, dict[str, Any]]:
@@ -37,6 +40,10 @@ def load_thresholds(text: str | None = None) -> dict[str, dict[str, Any]]:
 THRESHOLDS = load_thresholds()
 FAITHFULNESS_THRESHOLD: float = THRESHOLDS["faithfulness_mean"]["min"]
 RELEVANCY_THRESHOLD: float = THRESHOLDS["answer_relevancy_mean"]["min"]
+
+
+def offline_thresholds(thresholds: dict[str, dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    return {metric: rule for metric, rule in thresholds.items() if metric in OFFLINE_METRICS}
 
 
 def metric_value(report: dict[str, Any], metric: str) -> Any:

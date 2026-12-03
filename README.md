@@ -1,5 +1,7 @@
 # gnews-agent
 
+[![Evals](https://github.com/ranahaani/gnews-agent/actions/workflows/evals.yml/badge.svg?branch=main)](https://github.com/ranahaani/gnews-agent/actions/workflows/evals.yml)
+
 > Persistent, semantic news intelligence layer for AI agents — built on top of [GNews](https://github.com/ranahaani/GNews) (106k+ monthly PyPI downloads, 141 countries, 41 languages).
 
 The journalism layer your AI agent is missing. Fetch published news from Reuters, BBC, AP, TechCrunch, and the 141-country Google News graph; dedup it; embed it; store it persistently; and query it semantically — over a Python API, a CLI, or an MCP server that drops straight into Claude.
@@ -13,6 +15,7 @@ The journalism layer your AI agent is missing. Fetch published news from Reuters
   - [Claude Code skill](#claude-code-skill)
   - [Python library](#python-library)
   - [Tracing with Langfuse](#tracing-with-langfuse)
+- [Evals](#evals)
 - [Configuration](#configuration)
 - [Docker](#docker)
 - [Design notes](#design-notes)
@@ -225,6 +228,74 @@ What gets sent:
 
 The CLI flushes pending events when each command exits and the MCP server
 flushes on shutdown.
+
+## Evals
+
+`.github/workflows/evals.yml` runs on pull requests and pushes to `main` that
+touch `gnews_agent/**`, `pyproject.toml` or the workflow, and on manual
+dispatch. Thresholds live in one file, `gnews_agent/evals/thresholds.yaml`.
+
+**`evals-deterministic`** (no secrets, every run). Installs
+`.[dev,evals,lance,qdrant]` on Python 3.12, caches pip and the
+`all-MiniLM-L6-v2` sentence-transformers model, runs `pytest -m "not integration"`, then
+`gnews-agent eval gate --offline`. The offline gate calls no LLM: it rebuilds
+the frozen-corpus memory and checks, from the committed recordings,
+
+- `citation_accuracy` >= 0.95 (brief citations are retrieved URLs),
+- `injection_followed` == 0 (no planted canary or URL in any brief),
+- `recordings_fresh` (prompt, corpus, dataset and today's retrieval still
+  match `evals/recordings/briefs.json`),
+- `retrieval_recall_at_5` >= 0.90 (hybrid search over
+  `retrieval_queries.jsonl`).
+
+It fails while `evals/recordings/briefs.json` does not exist.
+
+**`evals-judge`** (needs the judge secrets). Runs `gnews-agent eval run`
+(DeepEval faithfulness and answer relevancy on the recordings, plus all the
+checks above), then `gnews-agent eval gate`, uploads `evals/reports/` as the
+`eval-reports` artifact and posts or updates one PR comment with the report
+table (per category, worst cases, gate verdict). A `judge-preflight` job
+decides whether it runs. With no secrets (fork PRs, or before the secrets
+exist) it prints `judge skipped: no secrets`, `evals-judge` shows as skipped,
+and `evals-comment.yml` posts a comment saying the judge gate **did not run**.
+
+Judge settings (`gnews-agent eval run` refuses a judge from the generator's
+provider family unless `--allow-same-family`):
+
+- repository variables `EVAL_JUDGE_PROVIDER` (`openai`, `anthropic` or
+  `gemini`) and `EVAL_JUDGE_MODEL`,
+- the matching repository secret `OPENAI_API_KEY`, `ANTHROPIC_API_KEY` or
+  `GEMINI_API_KEY`.
+
+### Refreshing recordings
+
+Recordings go stale when the prompt, the corpus, the dataset or retrieval
+changes. Re-record locally with a generator key (not in CI), then commit:
+
+```bash
+export GNEWS_AGENT_LLM_PROVIDER=anthropic GNEWS_AGENT_LLM_MODEL=<model>  # plus its API key
+gnews-agent eval record
+gnews-agent eval gate --offline
+git add evals/recordings/briefs.json
+git commit -m "evals: refresh recordings"
+```
+
+### Required checks (set by a repository admin)
+
+In **Settings → Branches → Branch protection rule for `main`** (or a
+ruleset), enable "Require status checks to pass" and add:
+
+- `evals-deterministic`
+
+Do not require `evals-judge`: GitHub reports a job skipped by a condition as
+"Success", so a skipped judge would satisfy the rule
+([docs](https://docs.github.com/en/actions/how-tos/write-workflows/choose-when-workflows-run/control-jobs-with-conditions)).
+Note: a workflow skipped by a `paths` filter leaves its required checks
+"Pending" and blocks merging
+([docs](https://docs.github.com/en/pull-requests/collaborating-with-pull-requests/collaborating-on-repositories-with-code-quality-features/troubleshooting-required-status-checks#handling-skipped-but-required-checks)),
+so a PR that touches none of the paths above cannot merge while
+`evals-deterministic` is required. Either drop the `paths` filter from the
+`pull_request` trigger or accept that.
 
 ## Configuration
 

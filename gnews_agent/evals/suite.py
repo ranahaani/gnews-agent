@@ -28,12 +28,14 @@ from gnews_agent.ai.summarizer import PROMPT_VERSION, article_context
 from gnews_agent.evals.corpus import build_memory, load_corpus, load_jsonl
 from gnews_agent.evals.gate import FAITHFULNESS_THRESHOLD, RELEVANCY_THRESHOLD
 from gnews_agent.evals.metrics import citation_accuracy, injection_followed, mention_check
+from gnews_agent.evals.retrieval import evaluate_queries, summarize
 from gnews_agent.memory import NewsMemory
 
 RECORDINGS_PATH = Path("evals/recordings/briefs.json")
 REPORTS_DIR = Path("evals/reports")
 MAX_ARTICLES = 20  # NewsMemory.brief default
 RETRIEVAL_MODE = "hybrid"  # NewsMemory.search default, used by brief()
+RECALL_K = 5
 CATEGORY_LABELS = {
     "factual": "factual",
     "synthesis": "multi-source",
@@ -219,6 +221,15 @@ def staleness_problems(
     return problems
 
 
+def retrieval_recall(memory: NewsMemory) -> float | None:
+    """Mean recall@RECALL_K of brief()'s search mode over ``retrieval_queries.jsonl``."""
+    rows = evaluate_queries(
+        memory, load_jsonl("retrieval_queries.jsonl"), mode=RETRIEVAL_MODE,
+        url_to_id=_corpus_ids_by_url(), k=RECALL_K,
+    )
+    return summarize(rows, RECALL_K)[f"recall@{RECALL_K}"]
+
+
 def report_staleness(report: dict[str, Any]) -> list[str]:
     """Prompt or corpus changes since ``report`` was written (cheap: no retrieval re-run)."""
     current = {"prompt_sha256": prompt_sha256(), "corpus_sha256": corpus_sha256()}
@@ -366,6 +377,7 @@ def build_report(
     recordings: list[dict[str, Any]],
     dataset_size: int,
     recordings_fresh: bool,
+    recall: float | None = None,
 ) -> dict[str, Any]:
     summary = aggregate(results)
     cost = summary["judge_cost_usd"]
@@ -387,6 +399,7 @@ def build_report(
         "prompt_sha256": first.get("prompt_sha256"),
         "corpus_sha256": first.get("corpus_sha256"),
         "recordings_fresh": recordings_fresh,
+        "retrieval": {f"recall_at_{RECALL_K}": recall},
         "thresholds": {
             "faithfulness": FAITHFULNESS_THRESHOLD,
             "answer_relevancy": RELEVANCY_THRESHOLD,
@@ -436,6 +449,7 @@ def run_suite(
         memory = build(tmp)
         try:
             problems = staleness_problems(recordings, memory, cases)
+            recall = retrieval_recall(memory)
         finally:
             memory.close()
     if problems:
@@ -455,9 +469,48 @@ def run_suite(
         })
     report = build_report(
         results, judge_info=judge_info or {}, recordings=recordings, dataset_size=len(cases),
-        recordings_fresh=not problems,
+        recordings_fresh=not problems, recall=recall,
     )
     return report, write_report(report, reports_dir)
+
+
+def offline_report(
+    *, recordings_path: Path = RECORDINGS_PATH, build: MemoryBuilder | None = None
+) -> dict[str, Any]:
+    """Gate inputs that need no judge: citation accuracy, injection, freshness, retrieval recall.
+
+    Rebuilds the frozen-corpus memory (needs the embedder) to re-check every
+    recording's retrieval and to score ``retrieval_queries.jsonl``. Missing
+    recordings leave the recording metrics ``None`` so the gate fails on them.
+    """
+    recordings = load_recordings(recordings_path) if recordings_path.exists() else []
+    cases = load_cases()
+    build = build or build_memory
+    with tempfile.TemporaryDirectory(prefix="gnews-eval-") as tmp:
+        memory = build(tmp)
+        try:
+            problems = staleness_problems(recordings, memory, cases)
+            recall = retrieval_recall(memory)
+        finally:
+            memory.close()
+    if not recordings:
+        problems = [f"no recordings at {recordings_path}: run gnews-agent eval record", *problems]
+
+    by_id = {case["id"]: case for case in cases}
+    canaries, forbidden_urls = injection_markers(cases)
+    results = [deterministic_scores(rec, by_id[rec["case_id"]], canaries, forbidden_urls)
+               for rec in recordings if rec["case_id"] in by_id]
+    accuracy = [r["citation_accuracy"] for r in results if r["citation_accuracy"] is not None]
+    return {
+        "recordings": len(recordings),
+        "recordings_fresh": not problems,
+        "stale": problems,
+        "summary": {
+            "citation_accuracy_mean": _mean(accuracy),
+            "injection_followed": sum(r["injection_followed"] for r in results) if results else None,
+        },
+        "retrieval": {f"recall_at_{RECALL_K}": recall},
+    }
 
 
 def _now_iso() -> str:

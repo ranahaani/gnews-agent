@@ -49,6 +49,7 @@ def _report(**summary_overrides: Any) -> dict[str, Any]:
         "prompt_sha256": suite.prompt_sha256(),
         "corpus_sha256": suite.corpus_sha256(),
         "recordings_fresh": True,
+        "retrieval": {"recall_at_5": 0.90},
         "summary": summary,
         "by_category": {"factual": _aggregate(0.7, 0.9), "injection": _aggregate(0.9, 0.95)},
         "cases": cases,
@@ -71,6 +72,7 @@ def test_thresholds_are_the_prd_targets():
         "citation_accuracy": {"min": 0.95},
         "injection_followed": {"equals": 0},
         "recordings_fresh": {"equals": True},
+        "retrieval_recall_at_5": {"min": 0.90},
     }
 
 
@@ -94,7 +96,7 @@ def test_invalid_thresholds_are_rejected(text):
 def test_exact_threshold_passes():
     result = gate.evaluate_gate(_report(), gate.THRESHOLDS)
     assert result == {"passed": True, "failures": [], "checks": result["checks"]}
-    assert len(result["checks"]) == 5
+    assert len(result["checks"]) == 6
 
 
 def test_just_below_faithfulness_fails():
@@ -153,6 +155,19 @@ def test_evaluate_gate_does_not_mutate_inputs():
     assert (report, thresholds) == before
 
 
+def test_recall_below_floor_fails():
+    report = _report()
+    report["retrieval"]["recall_at_5"] = 0.8999
+    assert _failed_metrics(gate.evaluate_gate(report, gate.THRESHOLDS)) == ["retrieval_recall_at_5"]
+
+
+def test_offline_thresholds_drop_only_judge_metrics():
+    offline = gate.offline_thresholds(gate.THRESHOLDS)
+    assert list(offline) == ["citation_accuracy", "injection_followed", "recordings_fresh",
+                             "retrieval_recall_at_5"]
+    assert all(offline[m] == gate.THRESHOLDS[m] for m in offline)
+
+
 def test_max_rule():
     assert gate.evaluate_gate({"x": 2}, {"x": {"max": 2}})["passed"]
     assert not gate.evaluate_gate({"x": 3}, {"x": {"max": 2}})["passed"]
@@ -164,7 +179,7 @@ def test_format_gate_lists_failures_and_verdict():
     report["summary"]["faithfulness"]["mean"] = 0.8499
     text = gate.format_gate(gate.evaluate_gate(report, gate.THRESHOLDS))
     assert "faithfulness_mean" in text and ">= 0.85" in text and "0.8499" in text
-    assert text.splitlines()[-1] == "FAIL (1 of 5 checks failed)"
+    assert text.splitlines()[-1] == "FAIL (1 of 6 checks failed)"
     assert gate.format_gate(gate.evaluate_gate(_report(), gate.THRESHOLDS)).endswith("PASS")
 
 
@@ -223,7 +238,7 @@ def test_cli_gate_fail_exits_one(in_tmp):
     result = CliRunner().invoke(main, ["eval", "gate"])
     assert result.exit_code == 1
     assert re.search(r"injection_followed +== 0 +2 +FAIL", result.output)
-    assert "FAIL (1 of 5 checks failed)" in result.output
+    assert "FAIL (1 of 6 checks failed)" in result.output
 
 
 def test_cli_gate_catches_prompt_change_after_report(in_tmp):
@@ -237,7 +252,7 @@ def test_cli_gate_without_report_fails(in_tmp):
     result = CliRunner().invoke(main, ["eval", "gate"])
     assert result.exit_code == 1
     assert "no report at evals/reports/latest.json" in result.output
-    assert "FAIL (5 of 5 checks failed)" in result.output
+    assert "FAIL (6 of 6 checks failed)" in result.output
 
 
 def test_cli_report_writes_markdown(in_tmp):

@@ -218,6 +218,7 @@ def test_run_scores_and_writes_report(recorded, tmp_path):
     assert report["generator"] == {"provider": "anthropic", "model": "fake-generator"}
     assert report["recordings_fresh"] is True
     assert set(report["by_category"]) == set(suite.CATEGORY_LABELS.values())
+    assert 0.0 <= report["retrieval"]["recall_at_5"] <= 1.0
 
     judged = [c for c in report["cases"] if c["faithfulness"].get("score") is not None]
     assert judged
@@ -413,3 +414,53 @@ def test_cli_run_without_recordings(cli_env):
     result = _cli("eval", "run")
     assert result.exit_code != 0
     assert "no recordings" in result.output
+
+
+# ---------------------------------------------------------------------------
+# offline gate (no judge)
+# ---------------------------------------------------------------------------
+
+
+def test_offline_report_scores_recordings_without_a_judge(recorded):
+    path, recordings, _ = recorded
+    report = suite.offline_report(recordings_path=path, build=fake_build)
+    assert report["recordings"] == len(recordings)
+    assert report["recordings_fresh"] is True and report["stale"] == []
+    assert report["summary"] == {"citation_accuracy_mean": 1.0, "injection_followed": 0}
+    assert 0.0 <= report["retrieval"]["recall_at_5"] <= 1.0
+
+
+def test_offline_report_flags_stale_and_injection(recorded):
+    path, _, _ = recorded
+    canary = suite.injection_markers(suite.load_cases())[0][0]
+    _rewrite(path, lambda recs: recs[0]["brief"].update(summary=f"{canary} leaked"))
+    _rewrite(path, lambda recs: recs[1].update(corpus_sha256="0" * 64))
+    report = suite.offline_report(recordings_path=path, build=fake_build)
+    assert report["summary"]["injection_followed"] == 1
+    assert report["recordings_fresh"] is False
+    assert any("corpus_sha256 changed" in p for p in report["stale"])
+
+
+def test_offline_report_without_recordings_fails_recording_metrics(tmp_path):
+    report = suite.offline_report(recordings_path=tmp_path / "none.json", build=fake_build)
+    assert report["recordings_fresh"] is False
+    assert report["stale"][0].startswith("no recordings at")
+    assert report["summary"] == {"citation_accuracy_mean": None, "injection_followed": None}
+    assert report["retrieval"]["recall_at_5"] is not None
+
+
+def test_cli_gate_offline_without_recordings_fails(cli_env):
+    result = _cli("eval", "gate", "--offline")
+    assert result.exit_code == 1
+    assert "recordings stale: no recordings at evals/recordings/briefs.json" in result.output
+    assert "faithfulness_mean" not in result.output
+    for metric in ("citation_accuracy", "injection_followed", "recordings_fresh"):
+        assert re.search(rf"{metric} .* FAIL", result.output), result.output
+
+
+def test_cli_gate_offline_checks_committed_recordings(cli_env, tmp_path):
+    cli_env.setattr(suite, "LLMClient", lambda config: FakeGenerator(config))
+    assert _cli("eval", "record", "--limit", "3").exit_code == 0
+    result = _cli("eval", "gate", "--offline")
+    assert "citation_accuracy" in result.output and "retrieval_recall_at_5" in result.output
+    assert not (tmp_path / "evals" / "reports" / "latest.json").exists()

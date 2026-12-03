@@ -64,6 +64,7 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- generator: {_fmt(generator.get('provider'))} / {_fmt(generator.get('model'))}",
         f"- prompt: {_fmt(report.get('prompt_version'))} (sha256 {_fmt(report.get('prompt_sha256'))})",
         f"- recordings_fresh: {_fmt(report.get('recordings_fresh'))}",
+        f"- retrieval recall@5: {_fmt(report.get('retrieval', {}).get('recall_at_5'))}",
         "",
         "## Per category",
         "",

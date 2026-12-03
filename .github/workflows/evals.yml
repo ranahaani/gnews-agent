@@ -1,0 +1,247 @@
+name: Evals
+
+on:
+  pull_request:
+    paths:
+      - "gnews_agent/**"
+      - "gnews_agent/evals/**"
+      - "pyproject.toml"
+      - ".github/workflows/evals.yml"
+  push:
+    branches: [main]
+    paths:
+      - "gnews_agent/**"
+      - "gnews_agent/evals/**"
+      - "pyproject.toml"
+      - ".github/workflows/evals.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHON_VERSION: "3.12"
+  ANONYMIZED_TELEMETRY: "False"
+  DEEPEVAL_TELEMETRY_OPT_OUT: "1"
+  HF_HUB_DISABLE_TELEMETRY: "1"
+
+jobs:
+  evals-deterministic:
+    name: evals-deterministic
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Cache sentence-transformers model
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/huggingface
+          key: hf-${{ runner.os }}-all-MiniLM-L6-v2
+
+      - name: Install package + dev, evals, lance and qdrant extras
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,evals,lance,qdrant]"
+
+      - name: Test (offline)
+        # -p no:plugins: see ci.yml. Integration tests hit live GNews and LLM
+        # providers, so they stay in ci.yml and out of this required check.
+        run: pytest -p no:plugins -m "not integration"
+
+      - name: Offline gate (citation, injection, staleness, recall)
+        run: |
+          gnews-agent eval gate --offline | tee offline-gate.txt
+
+      - name: Job summary
+        if: always()
+        run: |
+          {
+            echo "## Offline eval gate"
+            echo '```'
+            cat offline-gate.txt 2>/dev/null || echo "gate did not run"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  judge-preflight:
+    name: judge-preflight
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      has_secrets: ${{ steps.check.outputs.has_secrets }}
+    steps:
+      - name: Check judge secrets
+        id: check
+        env:
+          EVAL_JUDGE_PROVIDER: ${{ vars.EVAL_JUDGE_PROVIDER }}
+          EVAL_JUDGE_MODEL: ${{ vars.EVAL_JUDGE_MODEL }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          case "$EVAL_JUDGE_PROVIDER" in
+            openai) key="$OPENAI_API_KEY" ;;
+            anthropic) key="$ANTHROPIC_API_KEY" ;;
+            gemini) key="$GEMINI_API_KEY" ;;
+            *) key="" ;;
+          esac
+          if [[ -n "$key" && -n "$EVAL_JUDGE_MODEL" ]]; then
+            echo "has_secrets=true" >> "$GITHUB_OUTPUT"
+            echo "judge secrets present: provider=$EVAL_JUDGE_PROVIDER model=$EVAL_JUDGE_MODEL"
+          else
+            echo "has_secrets=false" >> "$GITHUB_OUTPUT"
+            echo "judge skipped: no secrets"
+            {
+              echo "## Judge gate did NOT run"
+              echo "judge skipped: no secrets. Faithfulness and answer relevancy were not checked."
+              echo "GitHub does not pass secrets to pull requests from forks."
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Write skip marker for the PR comment
+        if: steps.check.outputs.has_secrets == 'false' && github.event_name == 'pull_request'
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: |
+          mkdir -p judge-skipped
+          echo "$PR_NUMBER" > judge-skipped/pr_number
+
+      - name: Upload skip marker
+        if: steps.check.outputs.has_secrets == 'false' && github.event_name == 'pull_request'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: judge-skipped
+          path: judge-skipped/
+          retention-days: 1
+
+  evals-judge:
+    name: evals-judge
+    needs: judge-preflight
+    if: needs.judge-preflight.outputs.has_secrets == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Cache sentence-transformers model
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cache/huggingface
+          key: hf-${{ runner.os }}-all-MiniLM-L6-v2
+
+      - name: Install package + evals extras
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[dev,evals,lance,qdrant]"
+
+      - name: Judge run
+        id: run
+        continue-on-error: true
+        env:
+          EVAL_JUDGE_PROVIDER: ${{ vars.EVAL_JUDGE_PROVIDER }}
+          EVAL_JUDGE_MODEL: ${{ vars.EVAL_JUDGE_MODEL }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          mkdir -p evals/reports
+          rm -f evals/reports/latest.json
+          gnews-agent eval run 2>&1 | tee evals/reports/run.log
+
+      - name: Gate
+        id: gate
+        continue-on-error: true
+        run: gnews-agent eval gate | tee evals/reports/gate.txt
+
+      - name: Markdown report
+        if: always()
+        run: |
+          if [[ -f evals/reports/latest.json ]]; then
+            gnews-agent eval report
+          fi
+
+      - name: Build comment
+        if: always()
+        env:
+          RUN_OUTCOME: ${{ steps.run.outcome }}
+          GATE_OUTCOME: ${{ steps.gate.outcome }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          if [[ "$RUN_OUTCOME" == "success" && "$GATE_OUTCOME" == "success" ]]; then
+            verdict="PASS"
+          else
+            verdict="FAIL"
+          fi
+          {
+            echo "<!-- gnews-agent-evals -->"
+            echo "## Evals: judge gate $verdict"
+            echo
+            echo "Commit \`$HEAD_SHA\`. eval run: $RUN_OUTCOME, eval gate: $GATE_OUTCOME."
+            echo
+            echo "### Gate"
+            echo '```'
+            cat evals/reports/gate.txt 2>/dev/null || echo "gate did not run"
+            echo '```'
+            echo
+            if [[ -f evals/reports/latest.md ]]; then
+              cat evals/reports/latest.md
+            else
+              echo "No report: eval run failed. Last lines of its log:"
+              echo '```'
+              tail -n 20 evals/reports/run.log 2>/dev/null || true
+              echo '```'
+            fi
+          } > comment-full.md
+          head -c 60000 comment-full.md > evals/reports/comment.md
+          cat evals/reports/comment.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload eval reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: eval-reports
+          path: evals/reports/
+          retention-days: 30
+
+      - name: Post or update PR comment
+        if: always() && github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: .github/scripts/sticky-comment.sh "$PR_NUMBER" evals/reports/comment.md
+
+      - name: Fail when the judge run or gate failed
+        if: steps.run.outcome != 'success' || steps.gate.outcome != 'success'
+        env:
+          RUN_OUTCOME: ${{ steps.run.outcome }}
+          GATE_OUTCOME: ${{ steps.gate.outcome }}
+        run: |
+          echo "eval run: $RUN_OUTCOME, eval gate: $GATE_OUTCOME"
+          exit 1

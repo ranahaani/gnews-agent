@@ -1,0 +1,81 @@
+# Posts the "judge gate did not run" PR comment for Evals runs that had no
+# judge secrets. Fork PRs get a read-only GITHUB_TOKEN, so the Evals run
+# cannot comment itself. This workflow runs from the default branch, never
+# checks out PR code, and reads only a PR number from the artifact; the
+# comment text is fixed here.
+name: Evals comment
+
+on:
+  workflow_run:
+    workflows: [Evals]
+    types: [completed]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: evals-comment-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  judge-skipped-comment:
+    name: judge-skipped-comment
+    if: github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Download skip marker
+        id: marker
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          if gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name judge-skipped --dir judge-skipped; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "no judge-skipped artifact: the judge ran or the run was cancelled"
+          fi
+
+      - name: Post or update PR comment
+        if: steps.marker.outputs.found == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HEAD_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          pr="$(head -c 20 judge-skipped/pr_number | tr -d '[:space:]')"
+          if [[ ! "$pr" =~ ^[0-9]+$ ]]; then
+            echo "invalid PR number in artifact" >&2
+            exit 1
+          fi
+          pr_head="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$pr" --jq .head.sha)"
+          if [[ "$pr_head" != "$HEAD_SHA" ]]; then
+            echo "PR #$pr head $pr_head != run head $HEAD_SHA; not commenting"
+            exit 0
+          fi
+          {
+            echo "<!-- gnews-agent-evals -->"
+            echo "## Evals: judge gate did not run"
+            echo
+            echo "Commit \`$HEAD_SHA\`. judge skipped: no secrets."
+            echo
+            echo "The LLM judge needs repository secrets, and GitHub does not pass secrets to"
+            echo "pull requests from forks. Faithfulness and answer relevancy were **not** checked,"
+            echo "so this PR has **no** judge-gate result (neither pass nor fail)."
+            echo "Citation accuracy, injection, recording freshness and retrieval recall are"
+            echo "checked by the \`evals-deterministic\` job."
+          } > comment.md
+          .github/scripts/sticky-comment.sh "$pr" comment.md
