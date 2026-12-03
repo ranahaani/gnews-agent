@@ -50,6 +50,8 @@ lance/
 # Only README.md ships in the repo.
 *.md
 !README.md
+!CLAIMS_EVIDENCE.md
+!HANDOFF_release.md
 *.html
 PRD.md
 system-design/
