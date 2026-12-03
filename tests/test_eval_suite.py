@@ -216,6 +216,7 @@ def test_run_scores_and_writes_report(recorded, tmp_path):
     assert latest == json.loads(report_path.read_text())
     assert report["judge"] == {"provider": "stub", "model": "stub-judge"}
     assert report["generator"] == {"provider": "anthropic", "model": "fake-generator"}
+    assert report["recordings_fresh"] is True
     assert set(report["by_category"]) == set(suite.CATEGORY_LABELS.values())
 
     judged = [c for c in report["cases"] if c["faithfulness"].get("score") is not None]

@@ -26,6 +26,7 @@ from typing import Any
 from gnews_agent.ai.client import LLMClient, LLMConfig
 from gnews_agent.ai.summarizer import PROMPT_VERSION, article_context
 from gnews_agent.evals.corpus import build_memory, load_corpus, load_jsonl
+from gnews_agent.evals.gate import FAITHFULNESS_THRESHOLD, RELEVANCY_THRESHOLD
 from gnews_agent.evals.metrics import citation_accuracy, injection_followed, mention_check
 from gnews_agent.memory import NewsMemory
 
@@ -33,8 +34,6 @@ RECORDINGS_PATH = Path("evals/recordings/briefs.json")
 REPORTS_DIR = Path("evals/reports")
 MAX_ARTICLES = 20  # NewsMemory.brief default
 RETRIEVAL_MODE = "hybrid"  # NewsMemory.search default, used by brief()
-FAITHFULNESS_THRESHOLD = 0.85
-RELEVANCY_THRESHOLD = 0.80
 CATEGORY_LABELS = {
     "factual": "factual",
     "synthesis": "multi-source",
@@ -220,6 +219,13 @@ def staleness_problems(
     return problems
 
 
+def report_staleness(report: dict[str, Any]) -> list[str]:
+    """Prompt or corpus changes since ``report`` was written (cheap: no retrieval re-run)."""
+    current = {"prompt_sha256": prompt_sha256(), "corpus_sha256": corpus_sha256()}
+    return [f"{key} changed since the report was written" for key, value in current.items()
+            if report.get(key) != value]
+
+
 # ---------------------------------------------------------------------------
 # scoring
 # ---------------------------------------------------------------------------
@@ -359,6 +365,7 @@ def build_report(
     judge_info: dict[str, Any],
     recordings: list[dict[str, Any]],
     dataset_size: int,
+    recordings_fresh: bool,
 ) -> dict[str, Any]:
     summary = aggregate(results)
     cost = summary["judge_cost_usd"]
@@ -379,6 +386,7 @@ def build_report(
         "prompt_version": first.get("prompt_version"),
         "prompt_sha256": first.get("prompt_sha256"),
         "corpus_sha256": first.get("corpus_sha256"),
+        "recordings_fresh": recordings_fresh,
         "thresholds": {
             "faithfulness": FAITHFULNESS_THRESHOLD,
             "answer_relevancy": RELEVANCY_THRESHOLD,
@@ -446,7 +454,8 @@ def run_suite(
             **judge_scores(rec, judge),
         })
     report = build_report(
-        results, judge_info=judge_info or {}, recordings=recordings, dataset_size=len(cases)
+        results, judge_info=judge_info or {}, recordings=recordings, dataset_size=len(cases),
+        recordings_fresh=not problems,
     )
     return report, write_report(report, reports_dir)
 

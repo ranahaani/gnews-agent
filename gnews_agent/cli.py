@@ -260,6 +260,55 @@ def eval_run(limit: int | None, allow_same_family: bool) -> None:
     )
 
 
+LATEST_REPORT = Path("evals/reports/latest.json")
+
+
+def _load_report(path: Path) -> dict[str, Any] | None:
+    if not path.exists():
+        return None
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as exc:
+        raise click.ClickException(f"{path} is not valid JSON: {exc}") from exc
+
+
+@eval_group.command(name="gate", help="Check the latest report against evals/thresholds.yaml; exit 1 on failure.")
+@click.option("--report", "report_path", type=click.Path(path_type=Path), default=LATEST_REPORT,
+              show_default=True)
+@click.pass_context
+def eval_gate(ctx: click.Context, report_path: Path) -> None:
+    from gnews_agent.evals import suite
+    from gnews_agent.evals.gate import THRESHOLDS, evaluate_gate, format_gate
+
+    report = _load_report(report_path)
+    if report is None:
+        click.echo(f"no report at {report_path}: run gnews-agent eval run")
+        report = {}
+    elif report.get("recordings_fresh") is True:
+        stale = suite.report_staleness(report)
+        for problem in stale:
+            click.echo(f"recordings stale: {problem}")
+        report = {**report, "recordings_fresh": not stale}
+    result = evaluate_gate(report, THRESHOLDS)
+    click.echo(format_gate(result))
+    if not result["passed"]:
+        ctx.exit(1)
+
+
+@eval_group.command(name="report", help="Render the latest report as Markdown next to it (latest.md).")
+@click.option("--report", "report_path", type=click.Path(path_type=Path), default=LATEST_REPORT,
+              show_default=True)
+def eval_report(report_path: Path) -> None:
+    from gnews_agent.evals.report_md import render_markdown
+
+    report = _load_report(report_path)
+    if report is None:
+        raise click.ClickException(f"no report at {report_path}: run gnews-agent eval run")
+    out_path = report_path.with_suffix(".md")
+    out_path.write_text(render_markdown(report), encoding="utf-8")
+    click.echo(f"wrote {out_path}")
+
+
 @main.command(help="Run the FastMCP server (stdio or HTTP).")
 @click.option("--transport", type=click.Choice(["stdio", "http"]), default="stdio", show_default=True)
 @click.option("--port", type=int, default=8000, show_default=True)

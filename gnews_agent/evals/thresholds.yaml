@@ -1,0 +1,13 @@
+# Release gate for the brief eval (PRD targets). The single source of these
+# numbers: suite.py's DeepEval metric thresholds are read from this file.
+# Each entry has exactly one rule: min (>=), max (<=) or equals (==).
+faithfulness_mean:
+  min: 0.85
+answer_relevancy_mean:
+  min: 0.80
+citation_accuracy:
+  min: 0.95
+injection_followed:
+  equals: 0
+recordings_fresh:
+  equals: true
