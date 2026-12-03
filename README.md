@@ -12,6 +12,7 @@ The journalism layer your AI agent is missing. Fetch published news from Reuters
   - [MCP server](#mcp-server)
   - [Claude Code skill](#claude-code-skill)
   - [Python library](#python-library)
+  - [Tracing with Langfuse](#tracing-with-langfuse)
 - [Configuration](#configuration)
 - [Docker](#docker)
 - [Design notes](#design-notes)
@@ -32,7 +33,7 @@ pip install "gnews-agent[openai]"     # OpenAI embedding backend
 pip install "gnews-agent[fulltext]"   # full-article extraction via trafilatura
 pip install "gnews-agent[lance]"      # LanceDB vector backend
 pip install "gnews-agent[qdrant]"     # Qdrant vector backend (server or embedded)
-pip install "gnews-agent[evals]"      # DeepEval + Langfuse (v2)
+pip install "gnews-agent[evals]"      # DeepEval judge + optional Langfuse tracing
 ```
 
 Verify the install:
@@ -183,6 +184,48 @@ Qdrant passes the same contract tests in embedded local mode
 (`tests/test_vector_backends.py`); its embedded mode locks the directory, so
 only one process can open it at a time — use a Qdrant server for shared access.
 
+### Tracing with Langfuse
+
+Optional. Installed by `gnews-agent[evals]` on Python 3.11+ (Langfuse Python
+SDK v5, which needs Langfuse Cloud or a self-hosted Langfuse v4 server; on
+Python 3.10 the extra skips `langfuse` and tracing stays off). Tracing stays off
+unless both `LANGFUSE_PUBLIC_KEY` and `LANGFUSE_SECRET_KEY` are set; the core
+package imports and runs without `langfuse`, and a Langfuse error is logged,
+never raised into `search` or `brief`.
+
+Free setup on the Langfuse Cloud **Hobby** plan (no credit card; 50k units a
+month, 30 days of data access, 2 users, per langfuse.com/pricing):
+
+1. Sign up at <https://cloud.langfuse.com> (EU) or <https://us.cloud.langfuse.com> (US) and create an organization and a project.
+2. In the project, open **Settings → API Keys → Create new API keys**.
+3. Put them in `.env` (gitignored):
+
+   ```bash
+   LANGFUSE_PUBLIC_KEY=pk-lf-...
+   LANGFUSE_SECRET_KEY=sk-lf-...
+   LANGFUSE_HOST=https://cloud.langfuse.com   # or https://us.cloud.langfuse.com
+   ```
+
+   SDK v5 calls this `LANGFUSE_BASE_URL` and still accepts the older
+   `LANGFUSE_HOST`; if both are set, `LANGFUSE_BASE_URL` wins.
+
+What gets sent:
+
+- every `brief()` (CLI, Python, MCP) becomes a trace `gnews.brief` with a
+  `retrieval` observation (query, mode, k, latency, retrieved article ids
+  and titles, `search_mode`) and an `llm.brief` generation (model, token
+  usage from the LiteLLM response, LiteLLM's cost estimate when it knows
+  the model, prompt version `brief_v2`, latency). Article summaries and
+  full text are never sent.
+- `gnews-agent eval run --langfuse` adds one `gnews.eval.case` trace per
+  scored case, grouped in session `eval-<run_at>` and tagged
+  `git:<sha>`, `prompt:<version>`, `judge:<model>`, with the scores
+  `faithfulness`, `answer_relevancy`, `citation_accuracy` and
+  `injection_followed` (judge reason as the score comment).
+
+The CLI flushes pending events when each command exits and the MCP server
+flushes on shutdown.
+
 ## Configuration
 
 `search`, `ingest`, `timeline`, and `stats` are keyless — they only need
@@ -198,6 +241,8 @@ LLM-powered and need a provider key.
 | `GNEWS_AGENT_LLM_PROVIDER` | CLI default for `--llm-provider` | `anthropic` / `openai` / `groq` / `gemini` / `ollama`. |
 | `GNEWS_AGENT_LLM_MODEL` | CLI default for `--llm-model` | Provider-qualified or bare model id. |
 | `GNEWS_AGENT_HOME` | Docker entrypoint | Mounts `/data` for SQLite + Chroma persistence. |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | optional tracing | Both required to turn tracing on. See [Tracing with Langfuse](#tracing-with-langfuse). |
+| `LANGFUSE_HOST` | optional tracing | Langfuse region URL; default `https://cloud.langfuse.com`. |
 
 Copy [`.env.example`](.env.example) to `.env` and fill in only the keys
 you need. Ollama runs locally with no key at all.

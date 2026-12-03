@@ -30,6 +30,7 @@ from gnews_agent.query import (
 )
 from gnews_agent.storage.sqlite_store import SqliteStore
 from gnews_agent.storage.vector_store import VectorHit, VectorStore, make_vector_store
+from gnews_agent.tracing import Tracer, article_refs, get_tracer
 
 logger = logging.getLogger(__name__)
 
@@ -421,19 +422,41 @@ class NewsMemory:
         v1 ships without story clustering; articles are passed in
         recency-blended search order.
         """
-        articles = self.search(topic, days=days, limit=max_articles)
-        if not articles:
-            return {
-                "summary": f"No articles for {topic!r} in the last {days} days.",
-                "citations": [],
-                "sentiment": "neutral",
-                "article_count": 0,
-            }
-        llm = self._get_llm()
-        result = make_brief(llm, topic=topic, days=days, articles=articles)
+        tracer = get_tracer()
+        with tracer.observation(
+            "gnews.brief", input={"topic": topic, "days": days, "max_articles": max_articles}
+        ) as root:
+            articles = self._traced_search(tracer, topic, days=days, limit=max_articles)
+            if not articles:
+                result = {
+                    "summary": f"No articles for {topic!r} in the last {days} days.",
+                    "citations": [],
+                    "sentiment": "neutral",
+                    "article_count": 0,
+                }
+            else:
+                result = make_brief(self._get_llm(), topic=topic, days=days, articles=articles)
+            root.update(output={
+                "article_count": result["article_count"],
+                "citation_count": len(result["citations"]),
+                "sentiment": result["sentiment"],
+            })
         if not include_citations:
             result.pop("citations", None)
         return result
+
+    def _traced_search(self, tracer: Tracer, topic: str, *, days: int, limit: int) -> list[dict[str, Any]]:
+        with tracer.observation(
+            "retrieval", as_type="retriever",
+            input={"query": topic, "mode": "hybrid", "k": limit, "days": days},
+        ) as retrieval:
+            started = time.perf_counter()
+            articles = self.search(topic, days=days, limit=limit)
+            retrieval.update(
+                output=article_refs(articles),
+                metadata={"latency_ms": round((time.perf_counter() - started) * 1000, 1)},
+            )
+        return articles
 
     def sentiment(
         self,

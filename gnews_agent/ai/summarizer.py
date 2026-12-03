@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from importlib.resources import files
 from typing import Any
 
 from gnews_agent.ai.client import LLMClient
+from gnews_agent.tracing import get_tracer
 from gnews_agent.validation import MAX_QUERY_CHARS, strip_invisible
 
 logger = logging.getLogger(__name__)
@@ -151,10 +153,37 @@ def make_brief(
 ) -> dict[str, Any]:
     """Render the brief prompt, call the model, enforce citations on the reply."""
     prompt = build_prompt(topic=topic, days=days, articles=articles)
-    try:
-        response = llm.complete_json(prompt)
-    except ValueError:  # json.JSONDecodeError after the client's retries
-        logger.warning("brief model response was not valid JSON; using fallback", exc_info=True)
-        response = None
-    result = enforce_citations(response, _allowed_urls(articles))
+    with get_tracer().observation(
+        "llm.brief",
+        as_type="generation",
+        model=llm.config.model,
+        version=PROMPT_VERSION,
+        input={"topic": topic, "days": days, "article_ids": [a.get("id") for a in articles]},
+    ) as generation:
+        started = time.perf_counter()
+        try:
+            response = llm.complete_json(prompt)
+        except ValueError:  # json.JSONDecodeError after the client's retries
+            logger.warning("brief model response was not valid JSON; using fallback", exc_info=True)
+            response = None
+        latency_ms = round((time.perf_counter() - started) * 1000, 1)
+        result = enforce_citations(response, _allowed_urls(articles))
+        generation.update(
+            output={"summary": result["summary"], "citations": result["citations"]},
+            metadata={"prompt_version": PROMPT_VERSION, "provider": llm.config.provider,
+                      "latency_ms": latency_ms, "guardrails": result["guardrails"]},
+            **_usage_fields(llm),
+        )
     return {**result, "article_count": len(articles), "prompt_version": PROMPT_VERSION}
+
+
+def _usage_fields(llm: LLMClient) -> dict[str, Any]:
+    """Langfuse ``usage_details``/``cost_details`` from the client's last LiteLLM call."""
+    fields: dict[str, Any] = {}
+    usage = getattr(llm, "last_usage", None)
+    if usage:
+        fields["usage_details"] = {"input": usage["prompt_tokens"], "output": usage["completion_tokens"]}
+    cost = getattr(llm, "last_cost_usd", None)
+    if cost is not None:
+        fields["cost_details"] = {"total": cost}
+    return fields

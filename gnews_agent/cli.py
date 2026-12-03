@@ -19,7 +19,7 @@ from typing import Any
 
 import click
 
-from gnews_agent import NewsMemory, NewsMemoryConfig, __version__
+from gnews_agent import NewsMemory, NewsMemoryConfig, __version__, tracing
 from gnews_agent.validation import MAX_DAYS, MAX_LIMIT, InputValidationError, check_text
 
 DAYS = click.IntRange(1, MAX_DAYS)
@@ -91,6 +91,7 @@ def main(
     if verbose:
         logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s — %(message)s")
     ctx.ensure_object(dict)
+    ctx.call_on_close(tracing.flush)
     ctx.obj["memory_factory"] = lambda: _build_memory(
         db_path, vector_path, country, language, llm_provider, llm_model,
     )
@@ -239,7 +240,9 @@ def eval_record(ctx: click.Context, limit: int | None) -> None:
 @eval_group.command(name="run", help="Score the recordings (no generator calls) and write evals/reports.")
 @click.option("--limit", type=click.IntRange(min=1), default=None, help="Score only the first N recordings.")
 @click.option("--allow-same-family", is_flag=True, help="Allow a judge from the generator's provider.")
-def eval_run(limit: int | None, allow_same_family: bool) -> None:
+@click.option("--langfuse", "to_langfuse", is_flag=True,
+              help="Send one trace per case and its scores to Langfuse (needs LANGFUSE_* keys).")
+def eval_run(limit: int | None, allow_same_family: bool, to_langfuse: bool) -> None:
     from gnews_agent.evals import suite
 
     try:
@@ -258,6 +261,21 @@ def eval_run(limit: int | None, allow_same_family: bool) -> None:
         f"cost_usd={summary['judge_cost_usd']} "
         f"projected_full_run_usd={summary['projected_full_run_cost_usd']}"
     )
+    if to_langfuse:
+        _export_to_langfuse(report, limit)
+
+
+def _export_to_langfuse(report: dict[str, Any], limit: int | None) -> None:
+    from gnews_agent.evals import suite
+    from gnews_agent.evals.langfuse_export import export_run
+
+    tracer = tracing.get_tracer()
+    if not tracer.enabled:
+        click.echo("langfuse: disabled (set LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY and "
+                   "install gnews-agent[evals]); nothing sent", err=True)
+        return
+    recordings = suite.load_recordings()[:limit]
+    click.echo(f"langfuse: {json.dumps(export_run(tracer, report, recordings))}")
 
 
 LATEST_REPORT = Path("evals/reports/latest.json")

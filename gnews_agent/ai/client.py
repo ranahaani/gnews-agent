@@ -45,6 +45,8 @@ class LLMClient:
         self.config = config
         # Token usage summed over every attempt of the latest complete_json call.
         self.last_usage: dict[str, int] | None = None
+        # LiteLLM's USD cost estimate over the same attempts; None if unknown.
+        self.last_cost_usd: float | None = None
 
     def _ensure_key(self) -> None:
         env_name = _PROVIDER_ENV.get(self.config.provider)
@@ -80,6 +82,7 @@ class LLMClient:
         )
 
         self.last_usage = None
+        self.last_cost_usd = None
         last_exc: Exception | None = None
         for attempt in range(retries + 1):
             try:
@@ -91,6 +94,7 @@ class LLMClient:
                     response_format={"type": "json_object"},
                 )
                 self.last_usage = _add_usage(self.last_usage, response)
+                self.last_cost_usd = _add_cost(self.last_cost_usd, litellm, response)
                 body = response["choices"][0]["message"]["content"]
                 return _parse_json(body)
             except (json.JSONDecodeError, Exception) as exc:
@@ -121,6 +125,14 @@ def _add_usage(total: dict[str, int] | None, response: Any) -> dict[str, int] | 
     if total is None:
         return counts
     return {field: total[field] + counts[field] for field in _USAGE_FIELDS}
+
+
+def _add_cost(total: float | None, litellm: Any, response: Any) -> float | None:
+    try:
+        cost = float(litellm.completion_cost(completion_response=response))
+    except Exception:  # model missing from LiteLLM's price map, or no usage on the response
+        return total
+    return cost if total is None else total + cost
 
 
 _RATE_LIMIT_SECONDS_RE =re.compile(r"try again in ([\d.]+)\s*s", re.IGNORECASE)

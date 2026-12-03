@@ -11,7 +11,7 @@ import logging
 from collections.abc import Callable
 from typing import Any, Literal
 
-from gnews_agent import NewsMemory
+from gnews_agent import NewsMemory, tracing
 from gnews_agent.exceptions import WebhookSecurityError
 from gnews_agent.validation import (
     check_days,
@@ -215,13 +215,16 @@ def run(
     global _memory
     _memory = memory_factory()
     app = build_app()
-    if transport == "stdio":
-        app.run()  # FastMCP default = stdio
-    elif transport == "http":
-        # FastMCP 2.x uses .run(transport="streamable-http", port=...); 3.x adds .run(transport="http").
-        try:
-            app.run(transport="http", port=port)
-        except TypeError:
-            app.run(transport="streamable-http", port=port)
-    else:  # pragma: no cover
-        raise ValueError(f"unknown transport: {transport!r}")
+    try:
+        if transport == "stdio":
+            app.run()  # FastMCP default = stdio
+        elif transport == "http":
+            # FastMCP 2.x uses .run(transport="streamable-http", port=...); 3.x adds .run(transport="http").
+            try:
+                app.run(transport="http", port=port)
+            except TypeError:
+                app.run(transport="streamable-http", port=port)
+        else:  # pragma: no cover
+            raise ValueError(f"unknown transport: {transport!r}")
+    finally:
+        tracing.flush()
