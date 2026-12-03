@@ -42,7 +42,7 @@ openai   = ["openai>=1.0"]
 fulltext = ["trafilatura>=1.6", "lxml_html_clean>=0.3"]
 lance    = ["lancedb>=0.6"]
 qdrant   = ["qdrant-client>=1.16"]
-evals    = ["deepeval>=1.0", "langfuse>=2.0"]
+evals    = ["deepeval>=4.3", "langfuse>=2.0", "instructor>=1.18", "anthropic>=0.49"]
 all      = ["gnews-agent[openai,fulltext,lance]"]
 dev      = [
     "pytest>=8.0",

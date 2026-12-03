@@ -43,6 +43,8 @@ class LLMClient:
 
     def __init__(self, config: LLMConfig) -> None:
         self.config = config
+        # Token usage summed over every attempt of the latest complete_json call.
+        self.last_usage: dict[str, int] | None = None
 
     def _ensure_key(self) -> None:
         env_name = _PROVIDER_ENV.get(self.config.provider)
@@ -77,6 +79,7 @@ class LLMClient:
             else f"{self.config.provider}/{self.config.model}"
         )
 
+        self.last_usage = None
         last_exc: Exception | None = None
         for attempt in range(retries + 1):
             try:
@@ -87,6 +90,7 @@ class LLMClient:
                     max_tokens=self.config.max_tokens,
                     response_format={"type": "json_object"},
                 )
+                self.last_usage = _add_usage(self.last_usage, response)
                 body = response["choices"][0]["message"]["content"]
                 return _parse_json(body)
             except (json.JSONDecodeError, Exception) as exc:
@@ -106,7 +110,20 @@ class LLMClient:
         raise last_exc
 
 
-_RATE_LIMIT_SECONDS_RE = re.compile(r"try again in ([\d.]+)\s*s", re.IGNORECASE)
+_USAGE_FIELDS = ("prompt_tokens", "completion_tokens", "total_tokens")
+
+
+def _add_usage(total: dict[str, int] | None, response: Any) -> dict[str, int] | None:
+    usage = getattr(response, "usage", None)
+    if usage is None:
+        return total
+    counts = {field: int(getattr(usage, field, 0) or 0) for field in _USAGE_FIELDS}
+    if total is None:
+        return counts
+    return {field: total[field] + counts[field] for field in _USAGE_FIELDS}
+
+
+_RATE_LIMIT_SECONDS_RE =re.compile(r"try again in ([\d.]+)\s*s", re.IGNORECASE)
 
 
 def _retry_delay(exc: Exception) -> float:

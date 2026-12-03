@@ -51,16 +51,20 @@ def _neutralise(value: Any, max_chars: int) -> str:
     return text.replace("<", "&lt;").replace(">", "&gt;")
 
 
+def article_context(article: dict[str, Any]) -> str:
+    """The text of one article exactly as it appears inside its prompt block."""
+    return "\n".join(
+        f"{field}: {_neutralise(article.get(field), cap)}"
+        for field, cap in MAX_FIELD_CHARS.items()
+        if article.get(field)
+    )
+
+
 def _format_articles(articles: list[dict[str, Any]]) -> str:
-    blocks: list[str] = []
-    for idx, article in enumerate(articles, 1):
-        lines = [
-            f"{field}: {_neutralise(article.get(field), cap)}"
-            for field, cap in MAX_FIELD_CHARS.items()
-            if article.get(field)
-        ]
-        blocks.append(f'<article id="{idx}">\n' + "\n".join(lines) + "\n</article>")
-    return "\n".join(blocks)
+    return "\n".join(
+        f'<article id="{idx}">\n{article_context(article)}\n</article>'
+        for idx, article in enumerate(articles, 1)
+    )
 
 
 def build_prompt(*, topic: str, days: int, articles: list[dict[str, Any]]) -> str:

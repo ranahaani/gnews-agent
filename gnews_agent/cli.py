@@ -210,6 +210,56 @@ def timeline(ctx: click.Context, topic: str, days: int, pretty: bool) -> None:
     _emit(memory.timeline(topic, days=days), pretty)
 
 
+@main.group(name="eval", help="Brief eval: record briefs once, then score the recordings with a judge.")
+def eval_group() -> None:
+    """Commands import gnews_agent.evals.suite lazily; ``run`` needs gnews-agent[evals]."""
+
+
+@eval_group.command(name="record", help="Call the real brief() for each golden case and save the recordings.")
+@click.option("--limit", type=click.IntRange(min=1), default=None, help="Record only N cases.")
+@click.pass_context
+def eval_record(ctx: click.Context, limit: int | None) -> None:
+    from gnews_agent.evals import suite
+    from gnews_agent.exceptions import LLMKeyMissingError
+
+    root = ctx.find_root().params
+    try:
+        recordings = suite.record_suite(
+            llm_provider=root.get("llm_provider"), llm_model=root.get("llm_model"), limit=limit
+        )
+    except (suite.SuiteError, LLMKeyMissingError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    tokens = [r["token_usage"]["total_tokens"] for r in recordings if r["token_usage"]]
+    click.echo(
+        f"recorded {len(recordings)} briefs to {suite.RECORDINGS_PATH} "
+        f"(generator tokens: {sum(tokens) if tokens else 'n/a'})"
+    )
+
+
+@eval_group.command(name="run", help="Score the recordings (no generator calls) and write evals/reports.")
+@click.option("--limit", type=click.IntRange(min=1), default=None, help="Score only the first N recordings.")
+@click.option("--allow-same-family", is_flag=True, help="Allow a judge from the generator's provider.")
+def eval_run(limit: int | None, allow_same_family: bool) -> None:
+    from gnews_agent.evals import suite
+
+    try:
+        from gnews_agent.evals.judge import JudgeConfigError
+    except ImportError as exc:
+        raise click.ClickException(f"eval run needs gnews-agent[evals]: {exc}") from exc
+    try:
+        report, path = suite.run_suite(limit=limit, allow_same_family=allow_same_family)
+    except (suite.SuiteError, JudgeConfigError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    summary = report["summary"]
+    click.echo(json.dumps({"report": str(path), "judge": report["judge"], "summary": summary,
+                           "by_category": report["by_category"]}, indent=2, default=str))
+    click.echo(
+        f"judge tokens: in={summary['judge_input_tokens']} out={summary['judge_output_tokens']} "
+        f"cost_usd={summary['judge_cost_usd']} "
+        f"projected_full_run_usd={summary['projected_full_run_cost_usd']}"
+    )
+
+
 @main.command(help="Run the FastMCP server (stdio or HTTP).")
 @click.option("--transport", type=click.Choice(["stdio", "http"]), default="stdio", show_default=True)
 @click.option("--port", type=int, default=8000, show_default=True)

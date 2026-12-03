@@ -15,6 +15,7 @@ from importlib.resources import files
 from pathlib import Path
 from typing import Any
 
+from gnews_agent.ai.client import LLMClient
 from gnews_agent.config import NewsMemoryConfig
 from gnews_agent.ingestion.embedder import Embedder, make_embedder
 from gnews_agent.ingestion.enricher import enriched_text
@@ -51,13 +52,15 @@ def build_memory(
     tmp_dir: str | Path,
     *,
     embedder: Embedder | None = None,
+    llm_client: LLMClient | None = None,
     today: _dt.date | None = None,
     **config_overrides: Any,
 ) -> NewsMemory:
     """Ingest the frozen corpus into a fresh ``NewsMemory`` under ``tmp_dir``.
 
     ``embedder`` defaults to the configured backend (sentence-transformers);
-    tests may pass a fake. Map results back to corpus ids by URL (unique).
+    tests may pass a fake. ``llm_client`` is handed to ``NewsMemory`` for
+    ``brief()``. Map results back to corpus ids by URL (unique).
     Raises ``ValueError`` if the corpus violates the dedup key.
     """
     # Chroma 0.5 ships anonymous telemetry on by default; the eval must stay offline.
@@ -90,7 +93,11 @@ def build_memory(
         sqlite_store.record_seen(raw["title"], raw["publisher_name"], row_id)
 
     return NewsMemory(
-        config, embedder=embedder, sqlite_store=sqlite_store, vector_store=vector_store
+        config,
+        embedder=embedder,
+        sqlite_store=sqlite_store,
+        vector_store=vector_store,
+        llm_client=llm_client,
     )
 
 
