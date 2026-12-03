@@ -20,6 +20,17 @@ from typing import Any
 import click
 
 from gnews_agent import NewsMemory, NewsMemoryConfig, __version__
+from gnews_agent.validation import MAX_DAYS, MAX_LIMIT, InputValidationError, check_text
+
+DAYS = click.IntRange(1, MAX_DAYS)
+LIMIT = click.IntRange(1, MAX_LIMIT)
+
+
+def _text_arg(ctx: click.Context, param: click.Parameter, value: str) -> str:
+    try:
+        return check_text(value, name=param.name or "argument")
+    except InputValidationError as exc:
+        raise click.BadParameter(str(exc)) from exc
 
 
 def _build_memory(
@@ -112,9 +123,9 @@ def ingest(ctx: click.Context, topic: str, method: str, pretty: bool) -> None:
 
 
 @main.command(help="Hybrid (default), semantic or keyword search over stored articles.")
-@click.argument("query")
-@click.option("--days", type=int, default=None)
-@click.option("--limit", type=int, default=10, show_default=True)
+@click.argument("query", callback=_text_arg)
+@click.option("--days", type=DAYS, default=None)
+@click.option("--limit", type=LIMIT, default=10, show_default=True)
 @click.option("--country", default=None)
 @click.option("--language", default=None)
 @click.option(
@@ -154,9 +165,9 @@ def search(
 
 
 @main.command(help="LLM-cited brief on TOPIC (requires LLM key).")
-@click.argument("topic")
-@click.option("--days", type=int, default=7, show_default=True)
-@click.option("--max-articles", type=int, default=20, show_default=True)
+@click.argument("topic", callback=_text_arg)
+@click.option("--days", type=DAYS, default=7, show_default=True)
+@click.option("--max-articles", type=LIMIT, default=20, show_default=True)
 @click.option("--no-citations", is_flag=True)
 @click.option("--pretty/--no-pretty", default=True)
 @click.pass_context
@@ -179,8 +190,8 @@ def brief(
 
 
 @main.command(help="Sentiment for TOPIC over the last --days days.")
-@click.argument("topic")
-@click.option("--days", type=int, default=14, show_default=True)
+@click.argument("topic", callback=_text_arg)
+@click.option("--days", type=DAYS, default=14, show_default=True)
 @click.option("--timeline", is_flag=True)
 @click.option("--pretty/--no-pretty", default=True)
 @click.pass_context
@@ -190,8 +201,8 @@ def sentiment(ctx: click.Context, topic: str, days: int, timeline: bool, pretty:
 
 
 @main.command(help="Day-by-day article counts for TOPIC.")
-@click.argument("topic")
-@click.option("--days", type=int, default=30, show_default=True)
+@click.argument("topic", callback=_text_arg)
+@click.option("--days", type=DAYS, default=30, show_default=True)
 @click.option("--pretty/--no-pretty", default=True)
 @click.pass_context
 def timeline(ctx: click.Context, topic: str, days: int, pretty: bool) -> None:

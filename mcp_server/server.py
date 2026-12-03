@@ -13,6 +13,13 @@ from typing import Any, Literal
 
 from gnews_agent import NewsMemory
 from gnews_agent.exceptions import WebhookSecurityError
+from gnews_agent.validation import (
+    check_days,
+    check_iso_date,
+    check_limit,
+    check_text,
+    check_topics,
+)
 from mcp_server.security import validate_webhook
 
 logger = logging.getLogger(__name__)
@@ -46,6 +53,9 @@ def search_news(
 
     ``mode`` defaults to hybrid; the legacy ``semantic`` flag still works.
     """
+    check_text(query)
+    check_days(days)
+    check_limit(limit)
     return _get_memory().search(
         query, days=days, country=country, language=language,
         semantic=semantic, limit=limit, mode=mode,
@@ -59,6 +69,9 @@ def get_brief(
     include_citations: bool = True,
 ) -> dict[str, Any]:
     """Cited LLM brief on ``topic`` (requires LLM key)."""
+    check_text(topic, name="topic")
+    check_days(days)
+    check_limit(max_articles, name="max_articles")
     return _get_memory().brief(
         topic, days=days, max_articles=max_articles, include_citations=include_citations,
     )
@@ -66,6 +79,8 @@ def get_brief(
 
 def get_sentiment(topic: str, days: int = 14, timeline: bool = False) -> dict[str, Any]:
     """Sentiment scoring for ``topic`` (requires LLM key)."""
+    check_text(topic, name="topic")
+    check_days(days)
     return _get_memory().sentiment(topic, days=days, timeline=timeline)
 
 
@@ -76,6 +91,13 @@ def get_timeline(
     days: int | None = None,
 ) -> list[dict[str, Any]]:
     """Day-by-day article counts for ``topic`` (keyless)."""
+    check_text(topic, name="topic")
+    if days is not None:
+        check_days(days)
+    if start_date is not None:
+        check_iso_date(start_date, name="start_date")
+    if end_date is not None:
+        check_iso_date(end_date, name="end_date")
     return _get_memory().timeline(topic, start=start_date, end=end_date, days=days)
 
 
@@ -87,6 +109,7 @@ def monitor_topic(
     """Record a monitor target. v1 is stateless — webhook URL is validated
     and the request acknowledged; the polling loop lands in a later iteration.
     """
+    check_topics(topics)
     validated_url = validate_webhook(webhook_url, allow_http=False) if webhook_url else None
     return {
         "topics": topics,
@@ -99,6 +122,8 @@ def monitor_topic(
 
 def list_latest(topic: str, limit: int = 10) -> list[dict[str, Any]]:
     """Resource backing ``news://latest/{topic}``."""
+    check_text(topic, name="topic")
+    check_limit(limit)
     return _get_memory().search(topic, semantic=False, limit=limit)
 
 
