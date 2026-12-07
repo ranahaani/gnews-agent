@@ -6,7 +6,7 @@ The journalism layer your AI agent is missing. Fetch published news from Reuters
 
 <p align="center">
   <a href="https://byteful.com/?utm_source=github&utm_medium=github-sponsor&utm_campaign=gnews_github_sponsorship">
-    <img src="https://github.com/ranahaani/GNews/raw/master/imgs/byteful-banner.png" alt="Byteful — ethically sourced residential, mobile, ISP and datacenter proxies" width="60%">
+    <img src="https://github.com/ranahaani/GNews/raw/master/imgs/byteful-banner.png" alt="Byteful — ethically sourced residential, mobile, ISP and datacenter proxies" width="100%">
   </a>
 </p>
 <p align="center"><sub>Sponsored by <a href="https://byteful.com/?utm_source=github&utm_medium=github-sponsor&utm_campaign=gnews_github_sponsorship">Byteful</a> — Byteful supplies ethical residential, mobile, ISP, and datacenter proxies, plus scraping and AI automation tools. Use code <b>GNEWS10</b>: 10% off residential proxies.</sub></p>
@@ -218,6 +218,7 @@ ingest doesn't pay the ~80MB cold-start.
 
 ## Status
 
+- **v0.1.4** — Packaging refresh: Byteful sponsor banner scaled to full width. No code changes.
 - **v0.1.3** — Packaging refresh: README adds a Byteful sponsor mention. No code changes.
 - **v0.1.2** — Packaging refresh: republish the README so the PyPI page matches main. No code changes.
 - **v0.1.1** — Packaging refresh: PyPI page now matches the current README (sponsor block). No code changes.
